@@ -8,29 +8,36 @@
             <ul>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin}"
-                        th:classappend="${#strings.equals(nav.currentPath, '/admin')} ? 'is-active'">Dashboard</a>
+                        th:classappend="${#strings.equals(nav.currentPath, '/admin')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.equals(nav.currentPath, '/admin')} ? 'page'">Dashboard</a>
                 </li>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin/products}"
-                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/products')} ? 'is-active'">Products</a>
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/products')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/admin/products')} ? 'page'">Products</a>
                 </li>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin/categories}"
-                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/categories')} ? 'is-active'">Categories</a>
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/categories')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/admin/categories')} ? 'page'">Categories</a>
                 </li>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin/orders}"
-                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/orders')} ? 'is-active'">Orders</a>
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/orders')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/admin/orders')} ? 'page'">Orders</a>
                 </li>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin/users}"
-                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/users')} ? 'is-active'">Users</a>
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/users')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/admin/users')} ? 'page'">Users</a>
                 </li>
                 <li>
                     <a class="admin-nav-link" th:href="@{/admin/reviews}"
-                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/reviews')} ? 'is-active'">Reviews</a>
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/reviews')} ? 'is-active'"
+                        th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/admin/reviews')} ? 'page'">Reviews</a>
                 </li>
             </ul>
+            <p class="admin-nav-hint">Scroll to see more navigation links</p>
             <a class="admin-nav-shop" th:href="@{/products}">Back to shop</a>
         </nav>
     </aside>

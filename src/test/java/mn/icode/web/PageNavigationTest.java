@@ -1,7 +1,10 @@
 package mn.icode.web;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.hamcrest.Matchers.containsString;
@@ -9,6 +12,7 @@ import static org.hamcrest.Matchers.not;
 import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +45,12 @@ import mn.icode.dto.CartResponse;
 import mn.icode.entity.Category;
 import mn.icode.entity.Order;
 import mn.icode.entity.Product;
+import mn.icode.entity.Review;
 import mn.icode.entity.User;
 import mn.icode.exception.ConflictException;
 import mn.icode.model.OrderStatus;
 import mn.icode.model.Role;
+import mn.icode.model.ReviewStatus;
 import mn.icode.repository.OrderRepository;
 import mn.icode.repository.ProductRepository;
 import mn.icode.repository.UserRepository;
@@ -188,7 +194,54 @@ class PageNavigationTest {
                                 .andExpect(content().string(containsString("action=\"/logout\"")))
                                 .andExpect(content().string(not(containsString("Delivery addresses"))))
                                 .andExpect(content().string(containsString("Admin dashboard")))
+                                .andExpect(content().string(containsString("No orders yet.")))
+                                .andExpect(content().string(containsString("No reviews yet.")))
                                 .andExpect(content().string(containsString("Manage products")));
+        }
+
+        @Test
+        void adminDashboardTablesHaveKeyboardScrollableLabelledRegions() throws Exception {
+                Order order = mock(Order.class);
+                when(order.getId()).thenReturn(7L);
+                when(order.getUser()).thenReturn(customer());
+                when(order.getStatus()).thenReturn(OrderStatus.PENDING);
+                when(order.getTotal()).thenReturn(new BigDecimal("12.50"));
+                when(order.getCreatedAt()).thenReturn(Instant.parse("2026-11-27T10:00:00Z"));
+
+                Review review = mock(Review.class);
+                Product product = mock(Product.class);
+                when(review.getCustomer()).thenReturn(customer());
+                when(review.getProduct()).thenReturn(product);
+                when(product.getName()).thenReturn("Notebook");
+                when(review.getRating()).thenReturn(5);
+                when(review.getModerationStatus()).thenReturn(ReviewStatus.PENDING);
+                when(review.getCreatedAt()).thenReturn(LocalDateTime.parse("2026-11-27T10:00:00"));
+
+                when(adminAnalyticsService.getDashboardAnalytics()).thenReturn(Map.of(
+                                "customerCount", 1L,
+                                "orderCount", 1L,
+                                "productCount", 1L,
+                                "totalRevenue", new BigDecimal("12.50"),
+                                "activeProductCount", 1L,
+                                "inactiveProductCount", 0L,
+                                "lowStockProductCount", 0L,
+                                "ordersByStatus", Map.of(OrderStatus.PENDING, 1L),
+                                "recentOrders", List.of(order),
+                                "recentReviews", List.of(review)));
+
+                mockMvc.perform(get("/admin").with(user("boss@example.com").roles("ADMIN")))
+                                .andExpect(status().isOk())
+                                .andExpect(content().string(containsString("href=\"#main\"")))
+                                .andExpect(content().string(containsString("aria-current=\"page\"")))
+                                .andExpect(content().string(containsString("Scroll to see more navigation links")))
+                                .andExpect(content().string(containsString(
+                                                "role=\"region\" aria-labelledby=\"recent-orders-heading\"")))
+                                .andExpect(content().string(containsString(
+                                                "role=\"region\" aria-labelledby=\"recent-reviews-heading\"")))
+                                .andExpect(content().string(containsString("tabindex=\"0\"")))
+                                .andExpect(content().string(containsString("scope=\"col\"")))
+                                .andExpect(content().string(containsString("aria-label=\"View order #7\"")))
+                                .andExpect(content().string(containsString("href=\"/admin/orders/7\"")));
         }
 
         @Test

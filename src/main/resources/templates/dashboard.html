@@ -45,7 +45,8 @@
             <li class="recent-order-item" th:each="order : ${summary.recentOrders()}">
                 <div class="recent-order-meta">
                     <strong th:text="'#' + ${order.id()}">#1</strong>
-                    <span class="muted recent-order-date" th:text="${order.createdAt()}">2026-01-01</span>
+                    <time class="muted recent-order-date" th:datetime="${order.createdAt()}"
+                          th:text="${#temporals.format(order.createdAt(), 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</time>
                 </div>
                 <span class="badge"
                       th:classappend="${order.status() == 'CANCELLED'} ? 'badge-warn' : (${order.status() == 'DELIVERED'} ? 'badge-ok' : '')"

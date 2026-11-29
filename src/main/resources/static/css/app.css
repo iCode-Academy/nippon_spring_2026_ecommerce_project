@@ -452,7 +452,9 @@ main {
 }
 
 .admin-nav-link {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
     padding: 0.55rem 0.75rem;
     border-radius: var(--radius);
     color: var(--color-secondary);
@@ -484,6 +486,10 @@ main {
     text-decoration: underline;
 }
 
+.admin-nav-hint {
+    display: none;
+}
+
 .admin-main {
     min-width: 0;
 }
@@ -496,6 +502,38 @@ main {
 
 .admin-main .stat-value {
     color: var(--color-primary-dark);
+}
+
+/* Keep dashboard tables inside their cards; the focused region scrolls with arrow keys. */
+.admin-main .table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: var(--radius);
+}
+
+.admin-main .table-responsive table {
+    min-width: 40rem;
+}
+
+.admin-main .table-responsive td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.admin-main .table-responsive td a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--color-primary-dark);
+    text-decoration: underline;
+}
+
+.admin-main .dashboard-action-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--color-primary-dark);
+    text-decoration: underline;
 }
 
 .admin-table-actions {
@@ -580,6 +618,7 @@ main {
     font-size: 2rem;
     font-weight: 700;
     margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .stat-label {
@@ -981,7 +1020,9 @@ input.input-invalid {
 }
 
 .account-links a {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
     padding: 0.7rem 0.8rem;
     border-radius: var(--radius);
     color: var(--color-secondary);
@@ -1059,6 +1100,7 @@ input.input-invalid {
 
     .account-links a {
         flex: 1 1 auto;
+        justify-content: center;
         text-align: center;
     }
 }
@@ -1826,6 +1868,13 @@ input.input-invalid {
     .admin-nav-link {
         white-space: nowrap;
     }
+
+    .admin-nav-hint {
+        display: block;
+        margin: 0;
+        color: var(--color-muted);
+        font-size: 0.8125rem;
+    }
 }
 
 /* Mobile breakpoint: keep navigation usable and tighten spacing */
@@ -1968,6 +2017,18 @@ input.input-invalid {
 /* Customer activity dashboard */
 .dashboard-page {
     max-width: 58rem;
+}
+
+.dashboard-page .btn-sm,
+.admin-main > p > .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+}
+
+.dashboard-address {
+    overflow-wrap: anywhere;
 }
 
 .dashboard-section {

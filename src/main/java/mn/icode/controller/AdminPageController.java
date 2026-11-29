@@ -4,30 +4,23 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
-import mn.icode.repository.OrderRepository;
-import mn.icode.repository.ProductRepository;
-import mn.icode.repository.UserRepository;
+import mn.icode.service.AdminAnalyticsService;
 
 @Controller
 public class AdminPageController {
 
-    private final UserRepository userRepository;
-    private final OrderRepository orderRepository;
-    private final ProductRepository productRepository;
+    private final AdminAnalyticsService analyticsService;
 
-    public AdminPageController(UserRepository userRepository,
-                               OrderRepository orderRepository,
-                               ProductRepository productRepository) {
-        this.userRepository = userRepository;
-        this.orderRepository = orderRepository;
-        this.productRepository = productRepository;
+    public AdminPageController(AdminAnalyticsService analyticsService) {
+        this.analyticsService = analyticsService;
     }
 
     @GetMapping("/admin")
     public String dashboard(Model model) {
-        model.addAttribute("userCount", userRepository.count());
-        model.addAttribute("orderCount", orderRepository.count());
-        model.addAttribute("productCount", productRepository.count());
+
+        model.addAllAttributes(
+                analyticsService.getDashboardAnalytics());
+
         return "admin/dashboard";
     }
 }

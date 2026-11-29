@@ -48,6 +48,7 @@ import mn.icode.model.Role;
 import mn.icode.repository.OrderRepository;
 import mn.icode.repository.ProductRepository;
 import mn.icode.repository.UserRepository;
+import mn.icode.service.AdminAnalyticsService;
 import mn.icode.service.CartService;
 import mn.icode.service.UserService;
 
@@ -74,6 +75,9 @@ class PageNavigationTest {
 
         @MockitoBean
         private CartService cartService;
+
+        @MockitoBean
+        private AdminAnalyticsService adminAnalyticsService;
 
         private static User customer() {
                 User user = new User();
@@ -184,7 +188,7 @@ class PageNavigationTest {
                                 .andExpect(content().string(containsString("action=\"/logout\"")))
                                 .andExpect(content().string(not(containsString("Delivery addresses"))))
                                 .andExpect(content().string(containsString("Admin dashboard")))
-                                .andExpect(content().string(not(containsString("Manage products"))));
+                                .andExpect(content().string(containsString("Manage products")));
         }
 
         @Test

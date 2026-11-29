@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 
@@ -7,32 +8,171 @@
 <header th:replace="~{fragments/layout :: nav}"></header>
 
 <div class="admin-shell">
-<aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
+    <aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
 
-<main id="main" class="admin-main">
-    <div th:replace="~{fragments/layout :: flash}"></div>
+    <main id="main" class="admin-main">
+        <div th:replace="~{fragments/layout :: flash}"></div>
 
-    <div class="page-heading">
-        <h1>Admin dashboard</h1>
-    </div>
-
-    <section class="stat-grid" aria-label="Statistics">
-        <div class="card stat">
-            <p class="stat-value" th:text="${userCount}">0</p>
-            <p class="stat-label">Users</p>
+        <div class="page-heading">
+            <h1>Admin dashboard</h1>
         </div>
-        <div class="card stat">
-            <p class="stat-value" th:text="${orderCount}">0</p>
-            <p class="stat-label">Orders</p>
-        </div>
-        <div class="card stat">
-            <p class="stat-value" th:text="${productCount}">0</p>
-            <p class="stat-label">Products</p>
-        </div>
-    </section>
 
-    <p><a class="btn btn-primary" th:href="@{/admin/users}">Search and manage users</a></p>
-</main>
+        <!-- Main statistics -->
+        <section class="stat-grid" aria-label="Main statistics">
+            <div class="card stat">
+                <p class="stat-value" th:text="${customerCount}">0</p>
+                <p class="stat-label">Customers</p>
+            </div>
+
+            <div class="card stat">
+                <p class="stat-value" th:text="${orderCount}">0</p>
+                <p class="stat-label">Orders</p>
+            </div>
+
+            <div class="card stat">
+                <p class="stat-value" th:text="${productCount}">0</p>
+                <p class="stat-label">Products</p>
+            </div>
+
+            <div class="card stat">
+                <p class="stat-value"
+                   th:text="${#numbers.formatDecimal(totalRevenue, 1, 2)}">0.00</p>
+                <p class="stat-label">Total revenue</p>
+                <p class="stat-label">Excludes cancelled orders</p>
+            </div>
+        </section>
+
+        <!-- Product inventory -->
+        <section class="card" aria-labelledby="inventory-heading">
+            <h2 id="inventory-heading">Product inventory</h2>
+
+            <div class="stat-grid">
+                <div class="stat">
+                    <p class="stat-value" th:text="${activeProductCount}">0</p>
+                    <p class="stat-label">Active products</p>
+                </div>
+
+                <div class="stat">
+                    <p class="stat-value" th:text="${inactiveProductCount}">0</p>
+                    <p class="stat-label">Inactive products</p>
+                </div>
+
+                <div class="stat">
+                    <p class="stat-value" th:text="${lowStockProductCount}">0</p>
+                    <p class="stat-label">Low stock (5 or fewer)</p>
+                </div>
+            </div>
+
+            <p>
+                <a th:href="@{/admin/products}">Manage products</a>
+            </p>
+        </section>
+
+        <!-- Orders by status -->
+        <section class="card" aria-labelledby="orders-heading">
+            <h2 id="orders-heading">Orders by status</h2>
+
+            <div class="stat-grid">
+                <div th:each="entry : ${ordersByStatus}" class="stat">
+                    <p class="stat-value" th:text="${entry.value}">0</p>
+                    <p class="stat-label" th:text="${entry.key}">PENDING</p>
+                </div>
+            </div>
+
+            <p>
+                <a th:href="@{/admin/orders}">Manage orders</a>
+            </p>
+        </section>
+
+        <!-- Recent orders -->
+        <section class="card" aria-labelledby="recent-orders-heading">
+            <h2 id="recent-orders-heading">Recent orders</h2>
+
+            <div th:if="${#lists.isEmpty(recentOrders)}">
+                <p>No orders yet.</p>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(recentOrders)}"
+                 class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Status</th>
+                            <th>Total</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="order : ${recentOrders}">
+                            <td>
+                                <a th:href="@{/admin/orders/{id}(id=${order.id})}"
+                                   th:text="${'#' + order.id}">#1</a>
+                            </td>
+                            <td th:text="${order.user.firstName + ' ' + order.user.lastName}">
+                                Customer
+                            </td>
+                            <td th:text="${order.status}">PENDING</td>
+                            <td th:text="${#numbers.formatDecimal(order.total, 1, 2)}">
+                                0.00
+                            </td>
+                            <td th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">
+                                Date
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Recent reviews -->
+        <section class="card" aria-labelledby="recent-reviews-heading">
+            <h2 id="recent-reviews-heading">Recent reviews</h2>
+
+            <div th:if="${#lists.isEmpty(recentReviews)}">
+                <p>No reviews yet.</p>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(recentReviews)}"
+                 class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Customer</th>
+                            <th>Product</th>
+                            <th>Rating</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="review : ${recentReviews}">
+                            <td th:text="${review.customer.firstName + ' ' + review.customer.lastName}">
+                                Customer
+                            </td>
+                            <td th:text="${review.product.name}">Product</td>
+                            <td th:text="${review.rating + '/5'}">5/5</td>
+                            <td th:text="${review.moderationStatus}">PENDING</td>
+                            <td th:text="${#temporals.format(review.createdAt, 'yyyy-MM-dd HH:mm')}">
+                                Date
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>
+                <a th:href="@{/admin/reviews}">Manage reviews</a>
+            </p>
+        </section>
+
+        <p>
+            <a class="btn btn-primary" th:href="@{/admin/users}">
+                Search and manage users
+            </a>
+        </p>
+    </main>
 </div>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>

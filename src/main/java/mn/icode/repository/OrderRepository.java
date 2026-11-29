@@ -51,4 +51,29 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 			select o from Order o where o.id = :orderId
 		""")
 	Optional<Order> findByIdForUpdate(@Param("orderId") Long orderId);
+
+	/**
+	 * Number of the given customer's orders grouped by their current status.
+	 * Returns rows of {@code [OrderStatus, Long]} for each status present.
+	 */
+	@Query("""
+			select o.status, count(o)
+			from Order o
+			where o.user.id = :userId
+			group by o.status
+		""")
+	List<Object[]> countOrdersByStatusForUser(@Param("userId") Long userId);
+
+	/**
+	 * Distinct product id/name pairs from the given customer's DELIVERED
+	 * orders, used to derive review opportunities. Product names come from the
+	 * stored order item snapshots.
+	 */
+	@Query("""
+			select distinct i.productId, i.productName
+			from Order o join o.items i
+			where o.user.id = :userId
+			  and o.status = mn.icode.model.OrderStatus.DELIVERED
+		""")
+	List<Object[]> findDeliveredProductsForUser(@Param("userId") Long userId);
 }

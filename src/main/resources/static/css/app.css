@@ -1964,3 +1964,131 @@ input.input-invalid {
     margin-top: 16px;
     margin-bottom: 24px;
 }
+
+/* Customer activity dashboard */
+.dashboard-page {
+    max-width: 58rem;
+}
+
+.dashboard-section {
+    margin-bottom: var(--space-5);
+}
+
+.dashboard-section > h2,
+.dashboard-section-header h2 {
+    margin: 0 0 var(--space-3);
+    font-size: 1.125rem;
+}
+
+.dashboard-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.recent-order-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+}
+
+.recent-order-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.recent-order-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.recent-order-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 7rem;
+}
+
+.recent-order-date {
+    font-size: 0.8125rem;
+}
+
+.recent-order-total {
+    font-weight: 700;
+    margin-left: auto;
+}
+
+.dashboard-cart-subtotal {
+    margin: var(--space-1) 0 var(--space-3);
+}
+
+.dashboard-address p {
+    margin: var(--space-1) 0 0;
+}
+
+.dashboard-address .address-title {
+    font-weight: 700;
+}
+
+.review-summary-grid {
+    margin-bottom: var(--space-4);
+}
+
+.review-opportunities-title {
+    margin: var(--space-4) 0 var(--space-2);
+}
+
+.review-opportunity-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+}
+
+.review-opportunity-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.review-opportunity-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .recent-order-total {
+        margin-left: 0;
+    }
+
+    .review-opportunity-item {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

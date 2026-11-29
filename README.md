@@ -1,8 +1,479 @@
 # nippon_spring_2026_ecommerce_project
 
-For HTTP request/response examples and the verified API contract (products, cart, orders, admin orders, reviews, authentication, pagination and errors), see [API reference](docs/api.md).
+A Spring Boot e-commerce web application (Java 25, Spring Boot 4, Thymeleaf, Flyway,
+PostgreSQL) built by an issue-driven team across many CAP issues. This README is the
+single source of truth for a **fresh-clone evaluator**: clone the repository, start
+PostgreSQL, run the app and tests, and log in — following only this file.
 
-## Web UI Routes (Thymeleaf)
+- **HTTP API reference** (request/response examples and the verified contract):
+  [`docs/api.md`](docs/api.md)
+- **Final entity-relationship diagram** (Mermaid + full table reference):
+  [`docs/erd.md`](docs/erd.md)
+- **Contributing / branch workflow**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+---
+
+## Table of contents
+
+1. [Prerequisites](#prerequisites)
+2. [Quick start](#quick-start)
+3. [Environment & configuration](#environment--configuration)
+4. [Docker & application startup](#docker--application-startup)
+5. [Database migrations (Flyway)](#database-migrations-flyway)
+6. [Running tests](#running-tests)
+7. [Accounts & first login](#accounts--first-login)
+8. [System architecture](#system-architecture)
+9. [Core business rules](#core-business-rules)
+10. [API & route overview](#api--route-overview)
+11. [Known limitations & out of scope](#known-limitations--out-of-scope)
+12. [Detailed feature reference](#detailed-feature-reference)
+
+---
+
+## Prerequisites
+
+| Requirement | Version / notes |
+|---|---|
+| **Java** | **25** (JDK 25). `pom.xml` sets `java.version=25`; Temurin 25 is used in CI (`actions/setup-java`, `temurin`, `25`). |
+| **Maven** | Not required globally — the Maven wrapper `./mvnw` (Unix) / `.\mvnw.cmd` (Windows) downloads Apache Maven 3.9.11 on first use. |
+| **PostgreSQL** | Any recent version works. CI uses the `postgres:16` Docker image; the repository has been verified against PostgreSQL 18. |
+| **Docker / Docker Compose** | *Optional* — only needed if you run PostgreSQL in a container rather than using a local installation. |
+
+Two PostgreSQL databases are used:
+
+- `ecommerce` — the running application (default profile).
+- `ecommerce_test` — the `postgres-test` integration-test profile.
+
+Both use the superuser `postgres` with password `postgres` by default (see
+[Environment & configuration](#environment--configuration)).
+
+---
+
+## Quick start
+
+```bash
+# 1. Clone and enter the repository
+git clone <repository-url> nippon_spring_2026_ecommerce_project
+cd nippon_spring_2026_ecommerce_project
+
+# 2. Start PostgreSQL with the two required databases (see the Docker section
+#    below, or use an existing local PostgreSQL and create the databases manually):
+docker compose up -d
+#    …or, without Docker:
+#    createdb -U postgres ecommerce
+#    createdb -U postgres ecommerce_test
+
+# 3. Run the application (Flyway migrates the schema automatically on startup)
+./mvnw spring-boot:run
+
+# 4. In another terminal, run the full test suite
+./mvnw test
+```
+
+Then open http://localhost:8080 in a browser. Register an account at
+`/register`, or promote an account to `ADMIN` as described in
+[Accounts & first login](#accounts--first-login).
+
+---
+
+## Environment & configuration
+
+Configuration lives in `src/main/resources/application.properties` with two
+Spring-profile overrides. The application is **not** parameterised by many
+environment variables by default — the default profile uses hard-coded local
+development values (below). You can override any Spring Boot property at runtime
+using Spring's relaxed-binding environment variables (for example
+`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`,
+`SPRING_DATASOURCE_PASSWORD`, `SERVER_PORT`) or JVM args
+(`--spring.datasource.url=…`).
+
+### Default profile (`application.properties`)
+
+| Property | Value | Meaning |
+|---|---|---|
+| `spring.datasource.url` | `jdbc:postgresql://localhost:5432/ecommerce` | App database |
+| `spring.datasource.username` | `postgres` | DB user |
+| `spring.datasource.password` | `postgres` | DB password |
+| `spring.datasource.driver-class-name` | `org.postgresql.Driver` | Driver |
+| `spring.jpa.hibernate.ddl-auto` | `update` | Hibernate updates schema (Flyway is the source of truth) |
+| `spring.jpa.show-sql` | `true` | Log SQL (development) |
+| `spring.thymeleaf.cache` | `false` | Disable template cache (development) |
+| `spring.devtools.restart.enabled` | `true` | Devtools restart |
+| `server.port` | `8080` | HTTP port |
+| `mn.icode.cart.max-quantity` | `99` | Defined but currently **unused** (cart quantities are bounded by live stock in `CartService`) |
+
+> The default profile does **not** read `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`
+> environment variables (those lines are commented out). Use Spring's standard
+> relaxed-binding env vars (`SPRING_DATASOURCE_*`) or edit the file to change them.
+
+### `test` profile (`application-test.properties`)
+
+Used by many unit/web tests via `@ActiveProfiles("test")`:
+
+- `spring.datasource.url=jdbc:h2:mem:testdb` (H2 in-memory)
+- `spring.flyway.enabled=false` — schema is created by Hibernate (`ddl-auto=update`)
+- `spring.jpa.show-sql=false`
+
+### `postgres-test` profile (`src/test/resources/application-postgres-test.properties`)
+
+Used by the PostgreSQL integration tests via `@ActiveProfiles("postgres-test")`:
+
+| Property | Value |
+|---|---|
+| `spring.datasource.url` | `${DB_URL:jdbc:postgresql://localhost:5432/ecommerce_test}` |
+| `spring.datasource.username` | `${TEST_DB_USERNAME:postgres}` |
+| `spring.datasource.password` | `${TEST_DB_PASSWORD:postgres}` |
+| `spring.flyway.enabled` | `true` |
+| `spring.jpa.hibernate.ddl-auto` | `validate` |
+
+The environment variables `DB_URL`, `TEST_DB_USERNAME` and `TEST_DB_PASSWORD` **are**
+honoured by this profile (CI sets them — see `.github/workflows/ci.yml`).
+
+---
+
+## Docker & application startup
+
+### Option A — Docker Compose (recommended for a fresh clone)
+
+A [`docker-compose.yml`](docker-compose.yml) at the repository root runs
+`postgres:16` and, on first start, creates both `ecommerce` and `ecommerce_test`.
+
+```bash
+docker compose up -d            # start PostgreSQL (port 5432)
+docker compose ps               # verify it is healthy
+docker compose down             # stop (add -v to also delete the volume/data)
+```
+
+### Option B — Local PostgreSQL
+
+If you already have PostgreSQL running, just create the two databases:
+
+```sql
+CREATE DATABASE ecommerce;
+CREATE DATABASE ecommerce_test;
+```
+
+The default credentials (`postgres` / `postgres`) must match
+`application.properties`, or override them as described above.
+
+### Boot the application
+
+```bash
+./mvnw spring-boot:run
+```
+
+Flyway applies all migrations automatically before the app serves requests. Local URLs:
+
+- App home / landing page: **http://localhost:8080/**
+- Product catalog: **http://localhost:8080/products**
+- Login: **http://localhost:8080/login**
+- Registration: **http://localhost:8080/register**
+
+---
+
+## Database migrations (Flyway)
+
+Schema changes are versioned SQL migrations in
+`src/main/resources/db/migration`:
+
+| Version | File | What it creates |
+|---|---|---|
+| `V3` | `V3__create_users_and_addresses.sql` | `users`, `address` |
+| `V4` | `V4__create_catalog_tables.sql` | `category`, `product`, `product_image` |
+| `V5` | `V5__create_cart_and_cart_items.sql` | `cart`, `cart_items` |
+| `V6` | `V6__create_orders.sql` | `orders`, `order_items` |
+| `V7` | `V7__create_reviews.sql` | `reviews` |
+| `V8` | `V8__add_updated_at_to_product.sql` | adds `product.updated_at` |
+
+- Flyway runs automatically on application startup (default and `postgres-test`
+  profiles; disabled only in the H2 `test` profile where Hibernate creates the
+  schema instead).
+- There is intentionally no `V1` or `V2`; Flyway starts at version 3 and applies
+  3→8 in order. Applied history is recorded in the `flyway_schema_history` table.
+- **There are no seed/`INSERT` migrations and no `CommandLineRunner`/data-seeder
+  bean.** Migrations create schema only; the database starts empty (see
+  [Accounts & first login](#accounts--first-login)).
+
+Verify migrations applied:
+
+```sql
+SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;
+-- expect versions 3..8, success = t
+```
+
+The full resulting schema is documented in [`docs/erd.md`](docs/erd.md).
+
+---
+
+## Running tests
+
+```bash
+./mvnw test            # full suite (unit + web + PostgreSQL integration tests)
+./mvnw test-compile    # compile only, no test execution
+./mvnw verify          # what CI runs (see .github/workflows/ci.yml)
+```
+
+To run a single test class:
+
+```bash
+./mvnw -Dtest=CheckoutServiceIntegrationTest test
+```
+
+**Database prerequisite:** the `postgres-test` profile tests
+(`CartApiControllerTest`, `CheckoutServiceIntegrationTest`,
+`OrderCancellationIntegrationTest`, `ProductImageServiceIntegrationTest`, and
+others) connect to `jdbc:postgresql://localhost:5432/ecommerce_test` by default.
+That database (and a running PostgreSQL server with the default credentials) must
+exist for `./mvnw test` to pass end-to-end. The `test`-profile and MockMvc tests use
+in-memory H2 and need no database.
+
+The suite currently contains **475 tests** with **0 failures / 0 errors** (verified).
+
+---
+
+## Accounts & first login
+
+**The system ships with no pre-seeded accounts.** There are no `INSERT`
+statements in the migrations and no data-seeder/`CommandLineRunner` component, so a
+fresh database contains zero users. Registration always creates a **CUSTOMER**
+account (`UserService.registerUser` forces `role = CUSTOMER`).
+
+### Register a customer
+
+Via the UI at **http://localhost:8080/register**, or:
+
+```http
+POST /api/auth/register
+Content-Type: application/json
+
+{"firstName":"Nora","lastName":"Test","email":"nora@example.com","password":"secret","phone":"99112233"}
+```
+
+`firstName`/`lastName` are required (≤ 100 chars), `email` must be valid and
+unique (case-insensitively normalised to lower case), `password` is required, and
+`phone` is optional. Passwords are stored as BCrypt hashes.
+
+### Create the first ADMIN
+
+There is no self-service role change and no admin bootstrap. To obtain an `ADMIN`
+account, register a customer and then promote it directly in the database:
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE email = 'nora@example.com';
+```
+
+Then log in through the normal form at `/login` with that email and password to
+access `/admin` and the `/api/admin/**` endpoints. (`ADMIN` and `CUSTOMER` are the
+only two roles — see `mn.icode.model.Role`.)
+
+> Because the schema is empty on first start, also create **categories and products**
+> through the admin UI (`/admin/categories`, `/admin/products`) before testing
+> checkout, cart, and reviews.
+
+---
+
+## System architecture
+
+### Tech stack
+
+- **Java 25**, **Spring Boot 4.1.1** (`spring-boot-starter-parent`)
+- **Spring MVC** (`spring-boot-starter-webmvc`) + **Thymeleaf** server-rendered UI
+- **Spring Data JPA** (`spring-boot-starter-data-jpa`) with Hibernate
+- **Spring Security** (`spring-boot-starter-security`, `spring-security-crypto`,
+  `spring-security-test`) — form login, session, CSRF, role-based access
+- **Flyway** (`spring-boot-starter-flyway`, `flyway-database-postgresql`) for schema
+- **PostgreSQL** (`postgresql`) in runtime; **H2** for the `test` profile
+- **Bean Validation** (`spring-boot-starter-validation`)
+
+### Package structure (`mn.icode.*`)
+
+| Package | Responsibility |
+|---|---|
+| `mn.icode` | Application entry point (`SpringBootEcommerceApplication`) |
+| `mn.icode.controller` | REST `@RestController`s (public, customer, and admin APIs) |
+| `mn.icode.web` | Server-rendered `@Controller`s + shared nav model (`NavModel`, `NavModelAdvice`) |
+| `mn.icode.service` | Business logic / transaction boundaries (checkout, cart, orders, reviews, analytics, …) |
+| `mn.icode.repository` | Spring Data JPA repositories |
+| `mn.icode.entity` | JPA entities mapped to the Flyway schema |
+| `mn.icode.dto` | Request/response DTOs |
+| `mn.icode.model` | Domain enums/policies (`Role`, `OrderStatus`, `ReviewStatus`, `OrderStatusTransitionPolicy`) |
+| `mn.icode.exception` | Custom exceptions + `GlobalExceptionHandler` (`ProblemDetail`) |
+| `mn.icode.config` | `SecurityConfig`, `EnabledSessionFilter` |
+| `mn.icode.specification` | JPA specifications for product filtering |
+
+### Layered architecture
+
+```
+Thymeleaf templates (server-rendered UI)
+        │  + static/js JSON clients (fetch + CSRF header)
+        ▼
+Controllers (mn.icode.controller REST  +  mn.icode.web MVC)
+        ▼
+Services (mn.icode.service — @Transactional, pessimistic locks)
+        ▼
+Repositories (mn.icode.repository — Spring Data JPA)
+        ▼
+PostgreSQL (schema managed by Flyway migrations)
+```
+
+Cross-cutting concerns: Spring Security (authentication, RBAC, CSRF), bean
+validation, and a global exception handler that returns RFC 9457 `ProblemDetail`
+for API errors and rendered `error/403`, `error/404`, `error/500` pages for browser
+requests.
+
+---
+
+## Core business rules
+
+### Authentication & RBAC
+
+- Session-backed form login (`POST /login`, username = email). Success → `/home`,
+  failure → `/login?error`. Logout is `POST /logout` (CSRF-protected).
+- Two roles only: `CUSTOMER` and `ADMIN`. No `SELLER`.
+- `/admin/**` and `/api/admin/**` require `ADMIN`; customer actions require
+  `CUSTOMER`; public catalog reads are `permitAll`. `anyRequest().authenticated()`
+  covers everything else.
+- Disabled accounts cannot log in, and an `EnabledSessionFilter` invalidates the
+  session of a user whose account is disabled (see CAP-33).
+- A separate `/api/auth/**` API (`register`, `login`, `logout`, `status`) is
+  CSRF-exempt and per-request only — `login`/`logout` there do **not** create or
+  destroy the browser session.
+- Mutations outside `/api/auth/**` require a valid Spring Security CSRF token
+  (Thymeleaf injects it into `th:action` forms; JSON clients read it from the
+  `_csrf` / `_csrf_header` meta tags and send `X-CSRF-TOKEN`).
+
+### Cart / checkout stock locking & rollback
+
+- A cart does **not** reserve inventory. Quantities are validated against live
+  stock; unavailable/inactive products remain visible in the cart.
+- Checkout (`CheckoutService.checkout`) is one `@Transactional` unit: it locks the
+  customer row and product rows **in ascending product-id order**, re-validates
+  stock/price/ownership under lock, decrements stock, snapshots the order +
+  order items + delivery address, clears the purchased cart items, and commits.
+- Any failure rolls back the whole transaction: no partial order, stock restored,
+  cart intact. Two customers cannot oversell the last unit (covered by PostgreSQL
+  integration tests, CAP-25/CAP-30).
+
+### Order status transitions (allowlist)
+
+`mn.icode.model.OrderStatusTransitionPolicy` is the single allowlist:
+
+| Current | Allowed next |
+|---|---|
+| `PENDING` | `CONFIRMED`, `CANCELLED` |
+| `CONFIRMED` | `SHIPPED`, `CANCELLED` |
+| `SHIPPED` | `DELIVERED` |
+| `DELIVERED` | *(terminal)* |
+| `CANCELLED` | *(terminal)* |
+
+Same-status, backward, skipped, and terminal transitions are rejected (`409`
+`INVALID_TRANSITION`). Admin status updates require the `expectedStatus` the caller
+saw, so stale concurrent updates return `409` `STALE_UPDATE`. Customer cancellation
+(`PENDING`/`CONFIRMED`) restores stock transactionally; `SHIPPED`/`DELIVERED`/
+`CANCELLED` are not cancellable.
+
+### Reviews, moderation & eligibility
+
+- Only `moderationStatus = APPROVED` reviews are publicly listed or counted.
+- Create/edit resets a review to `PENDING`; one review per customer per product
+  (DB unique `uq_review_customer_product` + service check).
+- A customer may review a product only if they have a `DELIVERED` order containing
+  it (CAP-26); otherwise `409`.
+- Rating 1–5 and a non-blank comment ≤ 1000 chars; ownership enforced on
+  update/delete. Admin moderation (`publish`/`hide`) is the only way to approve or
+  reject, and cannot move a review back to `PENDING`.
+
+### Admin analytics & customer dashboard scoping
+
+- `/admin` (CAP-35) shows aggregate analytics: customer/order/product counts,
+  active/inactive/low-stock products, revenue excluding cancelled orders, order
+  counts by status, and recent orders/reviews.
+- `/dashboard` and `/api/dashboard` (customer) aggregate the authenticated
+  customer's own orders, cart, default address, review summary and review
+  opportunities — every query is strictly keyed on the signed-in customer id.
+
+---
+
+## API & route overview
+
+The complete request/response contract is in [`docs/api.md`](docs/api.md). Summary:
+
+### Public
+
+| Method | Route | Notes |
+|---|---|---|
+| GET | `/`, `/home`, `/products`, `/products/{id}`, `/login`, `/register` | Server-rendered pages |
+| GET | `/api/products`, `/api/products/{id}` | Active products only, paged |
+| GET | `/api/products/{productId}/reviews` | Published (approved) reviews + summary |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | CSRF-exempt, per-request |
+| GET | `/api/auth/status` | Liveness text |
+
+### Customer (role `CUSTOMER`)
+
+| Method | Route | Notes |
+|---|---|---|
+| GET | `/dashboard`, `/api/dashboard` | Owner-scoped activity summary |
+| GET/POST | `/cart`, `/checkout` | Cart page; checkout form (POST → `/orders/{id}`) |
+| GET | `/api/cart` | Current cart |
+| POST/PATCH/DELETE | `/api/cart/items`, `/api/cart/items/{itemId}` | Add / change quantity / remove |
+| GET | `/orders`, `/orders/{id}`, `/api/orders`, `/api/orders/{id}` | Own order history/detail |
+| POST | `/orders/{id}/cancel`, `/api/orders/{id}/cancel` | Cancel eligible order |
+| GET/POST/PUT/DELETE | `/addresses`* and `/api/addresses`* | Own delivery addresses |
+| GET/PUT | `/profile`, `/api/profile` | Own profile |
+| POST/PUT/DELETE | `/api/products/{productId}/reviews`, `/api/reviews/{reviewId}` | Own reviews |
+
+> `/addresses` and `/profile` (and their `/api/**` equivalents) are covered by the
+> `anyRequest().authenticated()` rule — they require an authenticated session but are
+> not role-gated; the remaining customer routes above explicitly require `CUSTOMER`.
+
+### Admin (role `ADMIN`)
+
+| Method | Route | Notes |
+|---|---|---|
+| GET | `/admin`, `/admin/categories`, `/admin/products`, `/admin/orders`, `/admin/users`, `/admin/reviews` | Dashboard + management pages |
+| * | `/api/admin/categories`, `/api/admin/products`, `/api/admin/products/{id}/images`, `/api/admin/orders`, `/api/admin/orders/{id}/status`, `/api/admin/users`, `/api/admin/users/{id}/enabled`, `/api/admin/reviews`, `/api/admin/reviews/{id}/publish`, `/api/admin/reviews/{id}/hide` | JSON management APIs |
+
+### Errors, CSRF & response format
+
+- Controller-handled API errors use Spring `ProblemDetail`
+  (`application/problem+json`) with `title`, `status`, `detail`, and optional
+  extra properties (`errors`, `code`, `fromStatus`/`toStatus`,
+  `expectedStatus`/`currentStatus`). See `mn.icode.exception.GlobalExceptionHandler`.
+- Common codes: `400` validation / invalid request, `403` forbidden (role/CSRF),
+  `404` resource not found, `409` conflict, `500` internal server error.
+- Browser (`Accept: text/html`) requests for 404/500 render `templates/error/*.html`;
+  anonymous protected requests redirect `302` to `/login`.
+
+---
+
+## Known limitations & out of scope
+
+- **No `SELLER` role** — only `CUSTOMER` and `ADMIN` exist (deliberate; see
+  CONTRIBUTING.md).
+- **No payment, tax, shipping-rate, or delivery-fee integrations.** Checkout uses
+  server-computed `subtotal == total`; no external billing.
+- **No file/image upload or cloud storage.** Product images are URLs only.
+- **No email delivery or verification, no password reset/forgot-password flow.**
+- **Single delivery address per order** — checkout snapshots one owned address.
+- **No self-service role management** — the first admin must be promoted via SQL.
+- **No seed/demo data** — a fresh database is empty (categories/products/accounts
+  must be created manually).
+- **`spring.jpa.hibernate.ddl-auto=update`** in the default profile: Flyway owns the
+  schema, but Hibernate is not set to `validate` locally.
+- **Page responses serialise Spring Data `PageImpl` directly** (Spring warns this is
+  not a stable long-term JSON contract).
+- `order_items.product_id` is a denormalised snapshot, not a foreign key (see the
+  ERD), so deleting a product does not cascade to order history.
+
+---
+
+## Detailed feature reference
+
+The remainder of this document preserves the per-CAP implementation notes written by
+the team. They are kept for reference; the authoritative guides are the sections
+above, [`docs/api.md`](docs/api.md), and [`docs/erd.md`](docs/erd.md).
+
+### Web UI routes (Thymeleaf)
 
 The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layout.html`) with role-aware navigation, flash messages, and a responsive stylesheet (`static/css/app.css`) that keeps keyboard focus visible and adapts at mobile breakpoints (max-width 60rem for the admin sidebar, 40rem for general layout).
 
@@ -17,20 +488,23 @@ The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layo
 | `/products` | GET | Public | `products/list` | Browse active products with search, filters, sorting, and pagination (CAP-15) |
 | `/products/{id}` | GET | Public | `products/detail` | Product detail with ordered image gallery, stock state, category, price, and published-review summary (CAP-16) |
 | `/orders` | GET | Authenticated | `orders` | Current customer's orders table; empty state when none |
+| `/orders/{id}` | GET | Authenticated | `order-detail` | Customer order detail with snapshots |
 | `/dashboard` | GET | `CUSTOMER` only | `dashboard` | Account overview: recent orders, order status counts, cart summary, default address, review summary and review opportunities |
 | `/checkout` | GET / POST | `CUSTOMER` only | `checkout` / redirect | Review cart and choose owned address; POST creates order and redirects to `/orders/{id}` |
+| `/addresses` | GET / POST | Authenticated | `addresses` | Manage own delivery addresses |
+| `/profile` | GET / POST | Authenticated | `profile` | View/edit own profile |
 | `/admin` | GET | `ADMIN` only | `admin/dashboard` | Stats cards and users table; empty state when no users |
-| `/admin/categories` | GET | `ADMIN` only | `admin/categories` | JavaScript-driven category management page; renders the empty state when no categories exist |
-| `/admin/products` | GET | `ADMIN` only | `admin/products` | JavaScript-driven product management page: create/edit products, manage images, toggle active state, adjust stock |
+| `/admin/categories` | GET | `ADMIN` only | `admin/categories` | JavaScript-driven category management page |
+| `/admin/products` | GET | `ADMIN` only | `admin/products` | JavaScript-driven product management page |
 | `/admin/orders` | GET | `ADMIN` only | `admin/orders` | Filtered, paginated orders by customer email, status and UTC date range |
 | `/admin/orders/{id}` | GET | `ADMIN` only | `admin/order-detail` | Customer, shipping and item snapshots, totals and current status |
 | `/admin/users` | GET | `ADMIN` only | `admin/users` | Searchable, paginated user list |
 | `/admin/users/{id}` | GET | `ADMIN` only | `admin/user-detail` | Account detail and enable/disable action |
+| `/admin/reviews` | GET | `ADMIN` only | `admin/reviews` | Review moderation list |
+| `/admin/reviews/{id}` | GET | `ADMIN` only | `admin/review-detail` | Review moderation detail |
 | `/logout` | POST | Authenticated | — | Form in the navigation; redirects to `/login?logout` |
 
- Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, *Users*, and *Back to shop*. The active link is highlighted in both navigation areas; on screens at or below 60rem the admin sidebar becomes a horizontally scrollable navigation strip. Mutating requests require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid CSRF token for mutations.
-
-The catalog has two distinct entry points: **Shop** (`/home`) is the quick active-product list, while **Products** (`/products`) is the searchable catalog with filters, sorting, result count, active filter chips, and numbered pagination. Both render cards from `templates/fragments/product-card.html` with an image thumbnail, stock badge, price, and *View details* action. The admin product page has a breadcrumb, an *Add product* shortcut, inline stock editing, busy states, and a success flash.
+Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, *Users*, *Reviews*, and *Back to shop*. Mutating requests require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid CSRF token for mutations.
 
 ### Admin category API
 
@@ -43,20 +517,17 @@ The category page is a JavaScript client (`static/js/admin-categories.js`). It l
 | `/api/admin/categories/{id}` | PUT | `200`, updated `{"id", "name"}` | `400` invalid name, `404` unknown id, `409` duplicate name |
 | `/api/admin/categories/{id}` | DELETE | `204` no content | `404` unknown id, `409` category still referenced by products |
 
-Errors use the shared `ProblemDetail` format described below. The page surfaces them as toast messages ("Category name already exists", "Category could not be deleted", …).
-
 ### Category management rules
 
-- Category names are required, trimmed, and limited to 150 characters; the client validates empty input and the API answers invalid payloads with `400` plus field errors.
-- Duplicate names are rejected case-insensitively with `409` ("A category named … already exists") instead of a raw database failure.
-- The page and the API require the `ADMIN` role: anonymous users are redirected to `/login`, and `CUSTOMER` users receive `403 Forbidden` on both `/admin/categories` and `/api/admin/categories/**`.
-- Mutations must carry the CSRF token: the JavaScript reads it from the layout's meta tags and sends it in the `X-CSRF-TOKEN` header; a request without a valid token is rejected with `403 Forbidden` before it reaches the controller. Login, register, and sign out keep Thymeleaf's automatic token injection.
-- Deleting is safe: a category referenced by products is never removed — the API answers `409` with how many products must be reassigned first and the page shows an error toast. Unreferenced categories are deleted (`204`) and the list refreshes.
-- Categories are listed alphabetically; the JavaScript client shows an empty state when no categories exist and reloads the table after every mutation.
+- Category names are required, trimmed, and limited to 150 characters.
+- Duplicate names are rejected case-insensitively with `409`.
+- The page and API require `ADMIN`; `CUSTOMER` gets `403`.
+- Mutations must carry the CSRF token in the `X-CSRF-TOKEN` header.
+- Deleting is safe: a category referenced by products returns `409`; unreferenced categories are deleted (`204`).
 
 ### Admin product management
 
-The page at `/admin/products` is linked from the admin sidebar. It uses `static/js/admin-products.js` and the protected JSON API below, reading the CSRF token from the layout meta tags and sending it as `X-CSRF-TOKEN`.
+The page at `/admin/products` uses `static/js/admin-products.js` and the protected JSON API below, reading the CSRF token from the layout meta tags and sending it as `X-CSRF-TOKEN`.
 
 | Route | Method | Success | Errors |
 |---|---|---|---|
@@ -70,11 +541,9 @@ The page at `/admin/products` is linked from the admin sidebar. It uses `static/
 | `/api/admin/products/{productId}/images/order` | PUT | `204` no content | `400` invalid IDs, `404` unknown product or image |
 | `/api/admin/products/{productId}/images/{imageId}` | DELETE | `204` no content | `404` unknown product or image |
 
-The product table has no "Updated At" column because products do not store an update timestamp. The active-state and stock buttons use the same CSRF-protected API and refresh the table after each mutation.
-
 ### Admin users (CAP-33)
 
-The ADMIN-only pages `/admin/users` and `/admin/users/{id}` provide search, pagination, account detail, and enable/disable actions. The dashboard links to the users page. Each row has a **View details** link in the Actions column; user names are plain text. The detail page shows the user's account and the **Disable user** or **Enable user** action, including mutation errors. Empty searches and invalid pagination display informative messages. The API returns only `id`, `firstName`, `lastName`, `email`, `role`, `enabled`, and `createdAt` (never passwords or addresses).
+The ADMIN-only pages `/admin/users` and `/admin/users/{id}` provide search, pagination, account detail, and enable/disable actions. The API returns only `id`, `firstName`, `lastName`, `email`, `role`, `enabled`, and `createdAt` (never passwords or addresses).
 
 | Route | Method | Success | Errors |
 |---|---|---|---|
@@ -82,7 +551,7 @@ The ADMIN-only pages `/admin/users` and `/admin/users/{id}` provide search, pagi
 | `/api/admin/users/{id}` | GET | `200`, user DTO | `404` unknown ID; `403` CUSTOMER |
 | `/api/admin/users/{id}/enabled` | PATCH | `200`, updated user DTO | `400` missing/invalid `enabled`; `403` CUSTOMER or missing CSRF; `404` unknown ID; `409` self-disable or last enabled admin |
 
-`GET /api/admin/users?query=example&page=0&size=20` searches case-insensitive substrings of first name, last name, and email. `page` is zero-based (default `0`); `size` defaults to `20` and must be 1–100. The query is trimmed, limited to 150 characters, and literal `%`/`_` characters are not wildcards. Results are ordered by `createdAt DESC, id DESC`; no matches return an empty `content` array. PATCH accepts only `{"enabled":false}` or `{"enabled":true}` and requires the CSRF header from the page's meta tags. Role changes are not supported. Disabling the current admin or the final enabled admin is refused; concurrent admin disables serialize on locked admin rows. A disabled account cannot log in, and its existing session is invalidated on the next request (including admin requests). Anonymous protected requests follow the existing login redirect.
+`GET /api/admin/users?query=example&page=0&size=20` searches case-insensitive substrings of first name, last name, and email. `page` is zero-based (default `0`); `size` defaults to `20` and must be 1–100. Results are ordered by `createdAt DESC, id DESC`. PATCH accepts only `{"enabled":false}` or `{"enabled":true}`. Role changes are not supported. Disabling the current admin or the final enabled admin is refused; concurrent admin disables serialize on locked admin rows.
 
 ### Admin orders (CAP-28)
 
@@ -92,933 +561,151 @@ The ADMIN-only pages `/admin/users` and `/admin/users/{id}` provide search, pagi
 | `/api/admin/orders/{id}` | GET | `200`, customer name/email, shipping address and item snapshots, subtotal, total and current status | `404` unknown order, `403` CUSTOMER |
 | `/api/admin/orders/{id}/status` | PATCH | `200`, updated order detail | `400` invalid/missing fields, `403` CUSTOMER or missing/invalid CSRF, `404` unknown order, `409` invalid transition or stale update |
 
-Optional list parameters: `email` (exact match, trimmed and case-insensitive), `status` (`PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED`), `from` and `to` (`yyyy-MM-dd`, inclusive UTC days), `page` (zero-based, default `0`), `size` (default `20`, max `100`). Results are ordered by `createdAt DESC, id DESC`. Empty results return `200` with empty `content`; the UI shows an empty state and keeps the selected filters when moving between pages. The detail uses stored checkout snapshots rather than current product/address values. The HTML pages and API require `ADMIN` (anonymous users are redirected to login); missing HTML details show a 404 page. Invalid date ranges show an inline error in the list UI.
+Optional list parameters: `email` (exact match, trimmed and case-insensitive), `status` (`PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED`), `from` and `to` (`yyyy-MM-dd`, inclusive UTC days), `page` (zero-based, default `0`), `size` (default `20`, max `100`). Results are ordered by `createdAt DESC, id DESC`.
 
 ### Admin order status transitions (CAP-29)
 
-Only explicitly allowlisted admin transitions are accepted. The lifecycle mirrors the existing `OrderStatus` enum and CAP-27 cancellation rules:
-
-| Current status | Allowed next statuses |
-|---|---|
-| `PENDING` | `CONFIRMED`, `CANCELLED` |
-| `CONFIRMED` | `SHIPPED`, `CANCELLED` |
-| `SHIPPED` | `DELIVERED` |
-| `DELIVERED` | none (terminal) |
-| `CANCELLED` | none (terminal) |
-
-Same-status, backward, skipped/arbitrary, and terminal-state transitions are rejected with `409 Conflict`. Admin cancellation (`PENDING`/`CONFIRMED` → `CANCELLED`) restores stock using the CAP-27 rules: the order and products are locked, products are restored in ascending product-id order, and the whole update rolls back if a product is missing or stock would overflow.
-
-The request must include both the target status and the status the admin last saw:
+Only explicitly allowlisted admin transitions are accepted (see the table in
+[Core business rules](#core-business-rules)). The request includes both the target
+status and the status the admin last saw:
 
 ```http
 PATCH /api/admin/orders/7/status
 Content-Type: application/json
 X-CSRF-TOKEN: <token>
 
-{
-  "status": "CONFIRMED",
-  "expectedStatus": "PENDING"
-}
+{ "status": "CONFIRMED", "expectedStatus": "PENDING" }
 ```
 
-`expectedStatus` enables stale-update detection. If another admin already changed the order, the API answers `409 Conflict` with `code: "STALE_UPDATE"`, `expectedStatus`, and `currentStatus` instead of overwriting the newer state. Invalid transitions answer `409 Conflict` with `code: "INVALID_TRANSITION"`, `fromStatus`, and `toStatus`. All errors use the shared `ProblemDetail` format.
+`expectedStatus` enables stale-update detection: a conflict answers `409` with
+`code: "STALE_UPDATE"`, `expectedStatus`, and `currentStatus`. Invalid transitions
+answer `409` with `code: "INVALID_TRANSITION"`, `fromStatus`, and `toStatus`.
+Admin cancellation (`PENDING`/`CONFIRMED` → `CANCELLED`) restores stock using the
+CAP-27 rules (locked order/products, ascending product-id order, full rollback on
+failure).
 
-The admin order detail page renders only the allowlisted next actions and sends them with `fetch()` using the CSRF token from the layout meta tags. Failed transitions display the structured title/detail/code in an alert region; stale updates offer a **Reload order** action. Terminal orders show a clear message instead of action buttons. The layout is responsive on desktop and mobile viewports.
-
-UI evidence (seeded demonstration data): `docs/ui-evidence/admin-orders-desktop.png`, `docs/ui-evidence/admin-orders-mobile.png`, `docs/ui-evidence/admin-order-detail-desktop.png`, `docs/ui-evidence/admin-order-detail-mobile.png`.
-
-Error pages for 403, 404, and 500 live in `templates/error/` and use the same layout. Representative mobile and desktop screenshots are attached to the pull request for UI changes (see CONTRIBUTING.md).
-
-## Public Product REST API (CAP-14)
-
-The public product REST API allows customers and anonymous users to browse active products and retrieve individual product details. Authentication is not required for GET requests.
-
-### Endpoints
+### Public Product REST API (CAP-14)
 
 | Method | Endpoint | Description | Success | Errors |
 |---|---|---|---|---|
 | GET | `/api/products` | List active products with pagination | `200 OK` | `400` invalid pagination |
 | GET | `/api/products/{id}` | Retrieve an active product by ID | `200 OK` | `404` product not found or inactive |
 
-### Product listing
-
-Example request:
-
-```http
-GET /api/products?page=0&size=10
-```
-
-Query parameters:
-
-| Parameter | Default | Rules |
-|---|---|---|
-| `page` | `0` | Zero-based page index; must be 0 or greater |
-| `size` | `10` | Number of products per page; must be between 1 and 50 |
-
-Products are sorted by ID in ascending order. Only active products are returned.
-
-The response uses Spring Data's paginated `Page` structure, including the product list in `content` and pagination metadata such as `totalElements`, `totalPages`, `number`, and `size`.
-
-If no active products exist, the API returns `200 OK` with an empty `content` array.
-
-### Product detail
-
-Example request:
-
-```http
-GET /api/products/1
-```
-
-Example successful response:
+Query parameters: `page` (zero-based, default `0`), `size` (1–50, default `10`).
+Products are sorted by ID ascending; only active products are returned. The response
+uses Spring Data's `Page` structure (`content`, `totalElements`, `totalPages`,
+`number`, `size`). Example detail response:
 
 ```json
-{
-  "id": 1,
-  "name": "Wireless Mouse",
-  "description": "Ergonomic wireless mouse",
-  "price": 29.99,
-  "stockQuantity": 15,
-  "active": true,
-  "categoryId": 2,
-  "categoryName": "Electronics"
-}
+{ "id": 1, "name": "Wireless Mouse", "description": "Ergonomic wireless mouse",
+  "price": 29.99, "stockQuantity": 15, "active": true,
+  "categoryId": 2, "categoryName": "Electronics" }
 ```
 
-The API returns `404 Not Found` when the product does not exist or is inactive. Inactive products are not exposed through the public API.
+### Customer Product Detail (CAP-16)
 
-### Error handling
+The detail page at `/products/{id}` is public and rendered by
+`templates/products/detail.html`. It shows the product name/description/category/
+price, an image gallery ordered by `position ASC`, stock state, and a published-review
+summary (average rating + approved count). Only active products can be opened; missing
+or inactive products return `404`.
 
-- `400 Bad Request`: Invalid pagination parameters, such as a negative page index or a page size outside 1–50.
-- `404 Not Found`: Requested product does not exist or is inactive.
-- `500 Internal Server Error`: Unexpected server failure.
-
-Errors use the shared `ProblemDetail` format documented in the API Error Handling section below.
-
-### Access rules
-
-Both endpoints are publicly accessible without authentication. Product creation, updates, deletion, and inventory management remain restricted to their existing administrative endpoints.
-
-## Customer Product Detail (CAP-16)
-
-The detail page at `/products/{id}` is linked from each product card in `/home` and `/products`. It is public, like the browse page, and is rendered with `templates/products/detail.html` using the shared responsive layout.
-
-| Element | Source | Empty or failure state |
-|---|---|---|
-| Product name, description, category, price | Active product record | Missing description shows "No description provided." |
-| Image gallery | `ProductImageService.findByProductId`, ordered by `position ASC` | No images shows "No images available"; the first image is the primary image and the rest are thumbnails in order |
-| Stock state | `stockQuantity` from the active product | `0` shows "Out of stock" / "Currently unavailable."; positive stock shows "In stock: N" |
-| Review summary | Reviews with `moderationStatus = APPROVED` for the product | No published reviews shows "No published reviews yet."; otherwise shows the average rating out of 5 and the published review count |
-
-Only active products can be opened. A missing or inactive product returns `404 Not Found` and renders `error/404` for browser requests; inactive products never render as purchasable products. Pending and rejected reviews are excluded from the published-review summary. The public REST API detail endpoint keeps the `ProductResponse` shape documented above and applies the same active-product rule.
-
-The two-column layout stacks on screens at or below `40rem`. Desktop and mobile screenshots for this page are stored in `docs/ui-evidence/product-detail-desktop.png` and `docs/ui-evidence/product-detail-mobile.png`.
-
-## Customer Product Reviews (CAP-31)
-
-Customers can create, update, and delete their own review for a product on the product detail page (`/products/{id}`) or through the JSON API below. Visitors and customers can read published reviews.
-
-### Endpoints
+### Customer Product Reviews (CAP-31)
 
 | Method | Endpoint | Description | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/products/{productId}/reviews` | List published reviews, the aggregate summary, and the current customer's own review | `200` | `404` unknown/inactive product |
-| POST | `/api/products/{productId}/reviews` | Create a review for the product | `201` | `400` validation, `403` missing CSRF/role, `409` duplicate or ineligible |
-| PUT | `/api/reviews/{reviewId}` | Update the authenticated customer's own review | `200` | `400` validation, `403` missing CSRF/role/not owner, `404` not found |
-| DELETE | `/api/reviews/{reviewId}` | Delete the authenticated customer's own review | `204` | `403` missing CSRF/role/not owner, `404` not found |
+| GET | `/api/products/{productId}/reviews` | Published reviews + summary + own review | `200` | `404` unknown/inactive product |
+| POST | `/api/products/{productId}/reviews` | Create review | `201` | `400` validation, `403` CSRF/role, `409` duplicate/ineligible |
+| PUT | `/api/reviews/{reviewId}` | Update own review | `200` | `400` validation, `403` CSRF/role/not owner, `404` |
+| DELETE | `/api/reviews/{reviewId}` | Delete own review | `204` | `403` CSRF/role/not owner, `404` |
 
-The GET response is a `ProductReviewsResponse` with `productId`, a `summary` (`publishedReviewCount`, `averageRating`), `reviews` (APPROVED only), `currentUserReview` (the caller's own review at any moderation state, or `null`), and `reviewEligible`.
+Rules are summarised in [Core business rules](#core-business-rules). Automated
+coverage: `ReviewApiIntegrationTest`, `CustomerReviewServiceTest`,
+`AdminReviewApiContractTest`.
 
-### Rules
+### Customer Marketplace Activity Dashboard
 
-- **Moderation visibility (CAP-07):** only reviews with `moderationStatus = APPROVED` are publicly listed or included in the average/count. Pending and rejected reviews are hidden.
-- Newly created and edited reviews reset to `PENDING` and remain hidden until approved.
-- **Rating & content validation:** rating is required and between 1 and 5; the comment is required (non-blank) and at most 1000 characters. Invalid input returns `400` with field errors.
-- **One review per customer per product:** enforced by the `uq_review_customer_product` database constraint and a service-level check; a second create attempt returns `409 Conflict`.
-- **Approved eligibility (CAP-26):** a customer may only create a review when they have a `DELIVERED` order containing the product; otherwise the request returns `409 Conflict`.
-- **Ownership:** update and delete verify the review belongs to the authenticated customer; foreign edits/deletes return `403 Forbidden`.
-- **Authentication & CSRF:** mutations require the `CUSTOMER` role and a valid CSRF token; anonymous requests are redirected to `/login` and missing/invalid CSRF tokens return `403`.
+`/dashboard` (rendered by `templates/dashboard.html`) and `GET /api/dashboard`
+aggregate the authenticated customer's own recent orders, order status counts, cart
+summary, default address, review summary, and review opportunities. Strict owner
+scoping is applied to every query. Coverage: `DashboardServiceTest`,
+`DashboardIntegrationTest`.
 
-### UI
+### Customer Cart REST API (CAP-18/19/21/22)
 
-The product detail page shows the average rating and published review count, the list of approved reviews (author display name, star rating, date, and comment), and — for signed-in customers — a create form (eligible customers), an edit/delete form (customers who already reviewed), or a clear eligibility note. All mutations use CSRF-protected `fetch()` requests and surface structured error messages. Empty and failure states are handled without breaking the layout, and the page is responsive across desktop and mobile viewports.
-
-Automated coverage lives in `ReviewApiIntegrationTest` (listing, moderation filtering, eligibility, validation, duplicates, ownership, CSRF/authentication, and detail-page rendering) and `CustomerReviewServiceTest` (service-level create/update/delete and ownership rules).
-
-
-## Customer Marketplace Activity Dashboard
-
-The dashboard at `/dashboard` (rendered by `templates/dashboard.html`) gives an authenticated customer a single overview of their marketplace activity, aggregating data from the existing orders, cart, addresses, and reviews modules. A JSON equivalent is exposed at `GET /api/dashboard`.
-
-### Summary sections
-
-| Section | Source | Empty state |
+| Method | Endpoint | Description |
 |---|---|---|
-| Recent orders | Latest orders of the authenticated customer (newest first), with number, date, total, status, and a link to `/orders/{id}` | "No orders yet — Browse products" |
-| Order status counts | Counts of the customer's orders grouped by `PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED` | Every status shown with a zero count |
-| Cart summary | Item count, total quantity, and subtotal (current prices) from the customer's active cart, with a link to `/cart` | "Your cart is empty — Start shopping" |
-| Default address | The customer's default shipping address, with a link to `/addresses` | "No default address set — Add an address" |
-| Review summary | The customer's submitted reviews grouped by moderation state (total, approved, pending, rejected) | "No reviews yet" |
-| Review opportunities | Delivered products the customer has not reviewed yet, each linking to `/products/{id}` to write a review | "No reviews yet" / "All delivered items reviewed" |
-
-Review opportunities follow the CAP-31/CAP-26 eligibility rule: a product appears only when it is in a `DELIVERED` order and the customer has no review for it yet.
-
-### Rules
-
-- **Strict owner scoping:** every query is keyed on the authenticated customer's id. A customer can never see another customer's orders, cart, address, reviews, or review opportunities, and client-supplied identifiers are ignored.
-- **Authentication & authorization:** `/dashboard` and `/api/dashboard` require the `CUSTOMER` role. Anonymous requests redirect to `/login`; `ADMIN` receives `403`.
-- **Empty and failure states:** a brand-new customer sees actionable empty states in every section; missing carts and missing default addresses are represented as zero/`null` without errors.
-
-### Response shape
-
-`GET /api/dashboard` returns a `DashboardSummary` with `recentOrders`, `orderStatusCounts` (one entry per status), `cartSummary`, `defaultAddress` (or `null`), `reviewSummary`, and `reviewOpportunities`.
-
-Automated coverage lives in `DashboardServiceTest` (owner-scoped metric building, empty state, and authorization) and `DashboardIntegrationTest` (populated dashboard, strict owner isolation, empty state, and unauthenticated/unauthorized access).
-
-
-## Customer Cart REST API (CAP-18)
-
-The customer cart REST API allows authenticated customers to retrieve
-their own cart, including cart items, current product prices,
-availability, line totals, and subtotal.
-
-### Endpoints
-
-| Method | Endpoint | Description | Success | Errors |
-|---|---|---|---|---|
-| GET | `/api/cart` | Retrieve the authenticated customer's cart | `200 OK` | `302` anonymous user, `403` access denied, `500` unexpected failure |
-| POST | `/api/cart/items` | Add a product to the authenticated customer's cart | `200 OK`, updated cart in the GET response format | `400` invalid request, `404` missing product, `409` unavailable/insufficient stock, `403` missing CSRF or forbidden account, `302` anonymous user |
-| PATCH | `/api/cart/items/{itemId}` | Change the quantity of an owned item | `200 OK`, updated cart | `400` missing/nonpositive quantity, `404` missing/foreign item, `409` inactive product or insufficient stock, `403` invalid/missing CSRF or forbidden account, `302` anonymous user with valid CSRF |
-| DELETE | `/api/cart/items/{itemId}` | Remove an owned cart item | `200 OK`, updated cart | `404` missing, foreign, or already deleted item, `403` invalid/missing CSRF or forbidden account, `302` anonymous user with valid CSRF |
-
-### Responsive cart page and availability rules (CAP-22)
-
-Authenticated customers can open `/cart` from the navigation. The page renders the owned cart from the server, including **current** product prices, quantity, line totals, and subtotal. Empty carts show a Continue shopping link. On narrow screens, cart rows become labelled cards; on wider screens they remain a table. Only customers may open the page or use cart mutations.
-
-Add from product pages, change quantity with the cart's +/− buttons, and remove an item with Remove. These operations use the CSRF-protected JSON API without a page reload. PATCH accepts `{"quantity":2}` for an existing cart **item ID** (not a product ID); quantity must be positive and cannot exceed current stock. The server resolves ownership from the logged-in customer and returns the updated `CartResponse`. Inactive products cannot be updated. Product stock is not reserved by cart operations.
-
-If stock drops below the stored quantity or a product becomes inactive, the item remains visible with an unavailable warning and can still be removed. Quantity buttons are disabled for unavailable items. A stock/availability conflict refreshes the displayed cart from the server and announces the change; failed requests keep existing rows and totals, display an error and allow retry. In-flight operations show a loading message; deleting the last item reveals the empty state and moves keyboard focus to Continue shopping. The subtotal continues to include unavailable items, as in `GET /api/cart`.
-
-Integration tests cover stale stock, inactive products, current database prices, quantity validation, ownership, authentication/authorization, and CSRF. Cart-page desktop and mobile evidence: `docs/ui-evidence/cart-cap22-desktop.png` and `docs/ui-evidence/cart-cap22-mobile.png`.
-### Add an item (CAP-19)
-
-From the product detail, product list, or shop home page, *Add to cart* sends a JSON request without reloading the page. The detail page accepts a quantity; the list and home buttons add one. The page reads the CSRF token and header name from the layout's `_csrf` and `_csrf_header` meta tags and shows an accessible success or error message. An out-of-stock item has its add button disabled; the server always checks the latest stock and active state again.
-
-Desktop and mobile evidence of the product detail's successful add feedback is in `docs/ui-evidence/cart-add-desktop.png` and `docs/ui-evidence/cart-add-mobile.png`.
-
-```http
-POST /api/cart/items
-Content-Type: application/json
-X-CSRF-TOKEN: <token from the rendered page>
-
-{"productId":10,"quantity":2}
-```
-
-Both fields are required and must be positive integers. The response is the updated cart (`cartId`, `items`, and `subtotal`, as shown below). If no cart exists, it is created on the first successful addition. Adding a product already in the cart increases its existing quantity rather than creating another item; the **combined** quantity must not exceed the product's current stock. Concurrent additions for the same customer are serialized. Cart additions do not reserve or decrease stock. The server derives cart ownership from the signed-in customer; the request cannot choose another user's cart.
-
-Invalid or missing fields return `400` with field errors. A nonexistent product returns `404`; an inactive or out-of-stock product, or a quantity exceeding stock, returns `409`. A disabled/deleted customer, an ADMIN, or a request without a valid CSRF token returns `403`. An anonymous request follows the existing sign-in redirect (`302` to `/login`). API errors returned by the controller follow the shared `ProblemDetail` format.
-
-### Remove a cart item (CAP-21)
-
-The cart page allows authenticated customers to remove
-individual cart items without reloading the page.
-The JavaScript client (`static/js/add-to-cart.js`) sends
-a DELETE request with the CSRF token from the shared layout.
-
-Example request:
-
-```http
-DELETE /api/cart/items/1
-Accept: application/json
-X-CSRF-TOKEN: <token from the rendered page>
-```
-
-The `itemId` path parameter identifies the cart item,
-not the associated product. No request body is required.
-
-A successful deletion returns `200 OK` with the updated
-cart in the existing `CartResponse` format.
-
-Example successful response:
-
-```json
-{
-  "cartId": 1,
-  "items": [
-    {
-      "id": 2,
-      "productId": 11,
-      "productName": "Pen",
-      "quantity": 3,
-      "unitPrice": 3.00,
-      "available": true,
-      "lineTotal": 9.00
-    }
-  ],
-  "subtotal": 9.00
-}
-```
-
-#### Deletion rules
-
-- Only authenticated customers with the `CUSTOMER` role
-  can delete cart items.
-- Cart ownership is resolved from the authenticated customer.
-- Customers cannot delete items belonging to another cart.
-- Missing, foreign, and already deleted items return
-  `404 Not Found`.
-- Repeated deletion does not modify other cart items.
-- Missing or invalid CSRF tokens return `403 Forbidden`.
-- Disabled or missing customer accounts and users without
-  the required role receive `403 Forbidden`.
-- Anonymous requests with valid CSRF tokens are redirected
-  to `/login`.
-- Unavailable products can still be removed from the cart.
-- Removing an item does not modify product stock.
-- The subtotal is recalculated on the server using
-  current product prices.
-
-#### Empty cart response
-
-Removing the last item preserves the existing cart record
-and returns an empty items array with a zero subtotal.
-
-```json
-{
-  "cartId": 1,
-  "items": [],
-  "subtotal": 0
-}
-```
-
-#### Frontend behavior
-
-- Removes the deleted row without reloading the page.
-- Updates the displayed cart subtotal using the API response.
-- Displays the empty cart state when the last item is removed.
-- Prevents overlapping cart quantity and deletion requests
-  within the same page.
-- Moves keyboard focus to the next remaining Remove button,
-  the previous button if necessary, or Continue shopping
-  when the cart becomes empty.
-- Displays accessible success and error messages.
-- Preserves the displayed cart on rejected requests and
-  restores the Remove button so the customer can retry.
-
-#### Automated deletion tests
-
-- `CartServiceTest`: Successful deletion, subtotal calculation,
-  last item deletion, ownership protection, and repeated deletion.
-- `CartApiControllerTest`: Database deletion, empty cart response,
-  foreign item protection, repeated deletion, missing and invalid
-  CSRF tokens, ADMIN access protection, and unauthenticated access.
-
-### Retrieve current cart
-
-Example request:
-
-```http
-GET /api/cart
-```
-
-Example successful response:
-
-```json
-{
-  "cartId": 1,
-  "items": [
-    {
-      "id": 1,
-      "productId": 10,
-      "productName": "Notebook",
-      "quantity": 2,
-      "unitPrice": 12.50,
-      "available": true,
-      "lineTotal": 25.00
-    },
-    {
-      "id": 2,
-      "productId": 11,
-      "productName": "Pen",
-      "quantity": 3,
-      "unitPrice": 3.00,
-      "available": true,
-      "lineTotal": 9.00
-    }
-  ],
-  "subtotal": 34.00
-}
-```
-
-### Response fields
-
-| Field | Description |
-|---|---|
-| `cartId` | ID of the authenticated customer's cart; null if no cart exists |
-| `items` | Cart items ordered by ID in ascending order |
-| `id` | Cart item ID |
-| `productId` | ID of the associated product |
-| `productName` | Current product name |
-| `quantity` | Quantity stored in the cart item |
-| `unitPrice` | Current product price from the database |
-| `available` | Whether the product is active and has sufficient stock |
-| `lineTotal` | Current unit price multiplied by quantity |
-| `subtotal` | Sum of all cart item line totals |
-
-### Pricing and availability rules
-
-- Product prices are retrieved from PostgreSQL.
-- All monetary calculations use `BigDecimal`.
-- Line totals are calculated as `unitPrice × quantity`.
-- The subtotal is calculated as the sum of all line totals.
-- Product price changes are reflected in subsequent cart requests.
-- A product is available only when it is active and its stock
-  quantity is greater than or equal to the cart item quantity.
-- Inactive products and products with insufficient stock remain
-  visible in the cart with `available: false`.
-- Unavailable items are included in the displayed subtotal.
-- Reading the cart does not modify product stock or reserve inventory.
-
-### Empty cart
-
-If the authenticated customer does not have a cart, the API returns
-`200 OK` with the following response:
-
-```json
-{
-  "cartId": null,
-  "items": [],
-  "subtotal": 0
-}
-```
-
-If an existing cart contains no items, its cart ID is returned with
-an empty items array and a subtotal of zero.
-
-A GET request does not automatically create a cart.
-
-### Access rules
-
-- The endpoint requires the `CUSTOMER` role.
-- The current customer is resolved from Spring Security authentication.
-- Cart ownership is determined on the server.
-- The endpoint does not accept user IDs or cart IDs as ownership selectors.
-- Supplied `userId` or `cartId` query parameters do not override
-  the authenticated customer.
-- Customers cannot retrieve another customer's cart.
-- Anonymous users are redirected to `/login`.
-- Users without the required role receive `403 Forbidden`.
-
-### Error handling
-
-- `302 Found`: Unauthenticated request redirected to `/login`.
-- `403 Forbidden`: Insufficient permissions or the authenticated
-  customer's account no longer exists.
-- `500 Internal Server Error`: Unexpected server failure.
-
-Exceptions handled by the controller use the shared `ProblemDetail`
-format documented in the API Error Handling section below.
-
-### Automated tests
-
-The cart service and endpoint are covered by:
-
-- `CartServiceTest`: Unit tests for cart retrieval, pricing,
-  availability, subtotal calculation, empty carts, and missing customers.
-- `CartApiControllerTest`: PostgreSQL integration tests for
-  authentication, authorization, cart ownership, current database
-  prices, empty carts, availability, and error responses.
-
-CAP-18 introduces no UI changes. Cart item deletion
-and its associated UI behavior are documented under CAP-21.
-
-## Customer Delivery Addresses
-
-Authenticated customers manage their own delivery addresses on `/addresses` or through
-`/api/addresses`. Both create and update require the same fields needed at checkout:
-
-| JSON field | Create and update rule |
-|---|---|
-| `title` | Required, nonblank, at most 100 characters |
-| `city` | Required, nonblank, at most 100 characters |
-| `district` | Required, nonblank, at most 100 characters |
-| `addressLine` | Required, nonblank, at most 200 characters |
-| `phone` | Required, nonblank, at most 20 characters |
-| `defaultAddress` | Optional boolean |
-
-`POST /api/addresses` creates an address and `PUT /api/addresses/{id}` updates one;
-both accept JSON and return the saved address with `200 OK`. A missing or blank required
-field returns `400 Bad Request` with a `ProblemDetail` response containing field errors,
-for example `"errors": {"district": "District is required", "phone": "Phone is required"}`.
-The `/addresses` form shows the same errors beside the invalid fields. Addresses saved
-before these requirements were enforced must be completed before they can be used at checkout.
-
-## Transactional Order Creation and Snapshots (CAP-24)
-
-The checkout service creates an order, order item snapshots,
-and a delivery address snapshot in a single database transaction.
-Cart items are cleared only as part of a successful checkout.
-
-### Service contract
-
-Order creation is implemented in `CheckoutService`:
-
-```java
-Order checkout(String email, Long deliveryAddressId)
-```
-
-| Parameter | Description |
-|---|---|
-| `email` | Customer email supplied by the authenticated application context |
-| `deliveryAddressId` | ID of a delivery address owned by the customer |
-| Return value | Created `Order` with its generated ID and snapshots |
-
-The service resolves the customer, cart, products, and delivery
-address from PostgreSQL. The caller must supply the authenticated
-customer's email rather than an arbitrary client-provided identity.
-
-Client-provided prices, subtotals, and totals are not accepted.
-
-### Checkout rules
-
-- The customer account must exist, be enabled, and have the
-  `CUSTOMER` role.
-- The delivery address ID must be a positive integer.
-- The delivery address must belong to the customer.
-- The delivery address must contain a nonblank city, district,
-  address line, and phone number.
-- The customer must have a nonempty cart.
-- Every product in the cart must be active.
-- Every cart item quantity must be positive.
-- Every cart item quantity must be within current available stock.
-- Stock is checked and decremented while holding a database row lock on each product.
-- All validation rules are checked again during order creation.
-- If any cart item is invalid, the entire checkout is rejected.
-- Newly created orders have the `PENDING` status.
-
-### Server-side pricing
-
-All monetary calculations use `BigDecimal`.
-
-- Unit prices are retrieved from current product records.
-- Line totals are calculated as `unitPrice × quantity`.
-- Line totals are rounded to two decimal places using
-  `RoundingMode.HALF_UP`.
-- The subtotal is calculated as the sum of all order item line totals.
-- The order total equals the subtotal.
-- Taxes, discounts, and delivery fees are not implemented in CAP-24.
-
-Example calculation:
-
-| Product | Unit price | Quantity | Line total |
-|---|---:|---:|---:|
-| Notebook | 12.50 | 2 | 25.00 |
-| Pen | 3.00 | 3 | 9.00 |
-| Subtotal | | | 34.00 |
-| Total | | | 34.00 |
-
-Product price changes made before checkout are reflected in
-the newly created order.
-
-### Order snapshots
-
-Order information is copied into the `orders` and `order_items`
-tables rather than calculated dynamically from current product
-or address records.
-
-| Snapshot | Stored fields |
-|---|---|
-| Order | Customer, subtotal, total, status, timestamps |
-| Product | Product ID, product name, unit price |
-| Order item | Quantity, line total |
-| Delivery address | Title, city, district, address line, phone |
-
-Product and delivery address snapshots remain independent of
-their original records.
-
-Subsequent changes to product names, product prices, or customer
-addresses do not change existing order snapshots.
-
-Deleting the original delivery address does not remove the
-delivery address snapshot stored in the order.
-
-### Snapshot immutability
-
-Persisted order snapshots are protected at the entity and
-JPA mapping levels.
-
-- Snapshot columns use `updatable = false`.
-- Persisted order ownership cannot be changed through entity setters.
-- Persisted delivery address snapshots cannot be modified.
-- Order items cannot be added to an already persisted order.
-- The order item collection is exposed as an unmodifiable list.
-- Persisted order totals cannot be recalculated.
-- Persisted order items cannot be reassigned through `setOrder()`.
-- Order status remains editable for future order management.
-- The `updatedAt` timestamp remains editable through the
-  entity lifecycle callback.
-
-These protections apply to ordinary application-level entity
-operations. Direct SQL modifications and explicit repository
-deletions are not prevented by these mappings.
-
-### Transactional behavior
-
-`CheckoutService.checkout()` uses Spring's `@Transactional`
-annotation.
-
-The checkout operation performs the following steps:
-
-1. Resolve and lock the customer account.
-2. Retrieve the customer's cart and cart items.
-3. Retrieve and validate the owned delivery address.
-4. Lock products in ascending product ID order, then validate availability and quantities.
-5. Create the order and delivery address snapshot.
-6. Create order item snapshots.
-7. Calculate the subtotal and total.
-8. Decrement stock and persist the order and associated order items.
-9. Delete the purchased cart items.
-10. Commit the transaction.
-
-Order creation and cart clearing participate in the same
-transaction.
-
-If a runtime exception or database persistence failure occurs,
-the transaction is rolled back. No partial order is retained,
-and deleted cart items are restored.
-
-### Cart clearing and concurrency
-
-- Only the purchasing customer's cart items are deleted.
-- The existing cart record is preserved.
-- Other customers' carts remain unchanged.
-- Checkout and existing cart mutations for the same customer
-  are serialized using a pessimistic customer-row lock.
-- Repeating checkout after the cart has been cleared is rejected
-  because the cart is empty.
-
-Product rows are locked in ascending product ID order during checkout, and
-stock is decremented in the same transaction as order creation and cart
-clearing. Inventory and product edits use the same product-row lock. Two
-customers competing for the last unit cannot both succeed: the second
-checkout sees the committed stock and receives a conflict. A failed
-checkout restores all stock decrements, leaves the cart intact, and does
-not create an order. The preflight checkout validation is informational;
-the locked service check is authoritative under concurrency.
-
-### Failure handling
-
-The checkout service uses the project's existing exception types.
-
-| Exception | Condition | HTTP mapping when handled by the existing exception handler |
-|---|---|---|
-| `IllegalArgumentException` | Missing or invalid delivery address ID | `400 Bad Request` |
-| `AccessDeniedException` | Missing, disabled, or unauthorized customer account | `403 Forbidden` |
-| `ResourceNotFoundException` | Missing or foreign delivery address | `404 Not Found` |
-| `ConflictException` | Empty cart, incomplete address, inactive product, invalid quantity, or insufficient stock (including concurrent purchases) | `409 Conflict` |
-| Unexpected exception | Database or internal failure | `500 Internal Server Error` |
-
-Failed checkout operations do not create partial orders or
-permanently clear cart items.
-
-### Automated tests
-
-`CheckoutServiceIntegrationTest` contains 29 PostgreSQL
-integration tests covering:
-
-- Successful order and order item persistence.
-- Server-side subtotal and total calculations.
-- Delivery address snapshot persistence.
-- Cart clearing, stock decrement, and preservation of the cart record.
-- Concurrent checkouts for the last unit, opposite cart order, and rollback of earlier decrements when a later product fails.
-- Protection of other customers' carts.
-- Missing and empty carts.
-- Missing, invalid, foreign, and incomplete delivery addresses.
-- Inactive products and insufficient stock.
-- Disabled, unauthorized, and nonexistent customer accounts.
-- Current database prices.
-- Quantities equal to available stock.
-- Product snapshot independence after product updates.
-- Delivery address snapshot independence after updates and deletion.
-- Repeated checkout rejection.
-- Rollback on database persistence failure.
-- Rollback after order persistence and cart deletion.
-- Rollback when cart clearing fails.
-- Persisted snapshot immutability.
-- Order ownership protection.
-- Order item collection and total protection.
-- Order status updates without changing snapshots.
-
-Run the checkout integration tests:
-
-```bash
-./mvnw -Dtest=CheckoutServiceIntegrationTest test
-```
-
-The tests use the `postgres-test` profile and explicit
-transaction boundaries to verify committed database changes
-and transaction rollback.
-
-Test cleanup removes only records created by the tests.
-
-### Scope
-
-CAP-24 implements transactional order creation at the service
-layer. It does not introduce a new REST endpoint or modify
-the existing checkout UI.
-
-Payment processing, inventory deduction, order confirmation
-UI, and order management workflows are outside the scope
-of this implementation.
-
-No additional mobile or desktop screenshots are required
-because CAP-24 introduces no UI changes.
-
-## Concurrent Checkout Inventory (CAP-25)
-
-Checkout acquires pessimistic write locks on product rows in ascending
-product ID order. Because cart items eagerly load products, the locked
-products are refreshed from the database before stock and price checks.
-Each successful checkout decrements stock within the same transaction as
-order persistence and cart clearing. Product edits and inventory adjustments
-also acquire a product-row lock before changing the record.
-
-If the stock is insufficient or a product becomes inactive, checkout throws
-`ConflictException` (HTTP 409 for API callers). All prior stock changes in
-that checkout roll back along with the order and cart changes. Concurrent
-customers competing for the final unit are covered by a PostgreSQL
-integration test, as are multi-product rollback and stock restoration after
-cart deletion fails. Run the integration tests with:
-
-```bash
-./mvnw -Dtest=CheckoutServiceIntegrationTest test
-```
-
-This service-only change does not add a checkout HTTP endpoint or UI.
-
-### Checkout page wiring (follow-up)
-
-The non-empty cart page links to `GET /checkout`, which shows a read-only cart summary and the customer's delivery addresses, including empty-cart and missing-address states. Cart changes are made on `/cart`. `POST /checkout` requires the `CUSTOMER` role, a CSRF token, and `deliveryAddressId` from an owned address. The page first shows preflight validation errors without saving anything, then calls the transactional `CheckoutService.checkout(email, deliveryAddressId)`, which rechecks the cart, ownership, price and stock under locks. On success the customer is redirected to `/orders/{id}`; validation or service conflicts are displayed on the checkout page with the cart and address options restored. CUSTOMER order details provide the confirmation; there is no `/orders/confirmation` route. ADMIN receives `403`, and anonymous users are redirected to login. Client prices and totals are never accepted from the form.
-
-UI evidence: `docs/ui-evidence/checkout-desktop.png` and `docs/ui-evidence/checkout-mobile.png`.
-
-## Customer Order Cancellation (CAP-27)
-
-Customers can cancel their own orders before shipment.
-Cancellation restores purchased quantities to inventory
-within a single database transaction.
-
-### Cancellation Eligibility
-
-| Order Status | Cancellation Allowed |
-|---|---|
-| PENDING | Yes |
-| CONFIRMED | Yes |
-| SHIPPED | No |
-| DELIVERED | No |
-| CANCELLED | No |
-
-Cancellation eligibility is centralized in
-`OrderStatus.isCancellable()`.
-
-### REST API
-
-POST /api/orders/{id}/cancel
-
-Requirements:
-- Authenticated customer account.
-- Enabled customer account.
-- Ownership of the requested order.
-- Valid CSRF token.
-- Eligible order status.
-
-No request body is required.
-
-| HTTP Status | Description |
-|---|---|
-| 204 No Content | Order cancelled successfully |
-| 403 Forbidden | Unauthorized role, disabled account, or invalid CSRF token |
-| 404 Not Found | Order does not exist or belongs to another customer |
-| 409 Conflict | Ineligible status, repeated cancellation, or inventory restoration failure |
-
-Unauthenticated requests with valid CSRF tokens redirect
-to the login page.
-
-The order detail API also exposes a `cancellable` boolean
-indicating whether the current order status allows cancellation.
-
-### Web UI
-
-POST /orders/{id}/cancel
-
-The customer order detail page displays a Cancel Order
-button only for eligible orders.
-
-- Confirmation is required before submitting cancellation.
-- Successful cancellation redirects to the order detail
-  page with a success message.
-- Failed cancellation displays an error message.
-- Cancelled orders remain visible in order history.
-- The cancellation button is hidden for ineligible orders.
-
-### Inventory Restoration and Transaction Safety
-
-- Cancellation executes within a single transaction.
-- Customer, order, and product records are protected
-  using pessimistic write locks.
-- Products are locked in ascending product ID order.
-- Purchased quantities are restored to current inventory.
-- Inactive products remain inactive after restoration.
-- Missing products and stock overflow cause cancellation
-  to fail.
-- Inventory changes are rolled back if restoration fails.
-- Repeated and concurrent cancellation requests cannot
-  restore inventory more than once.
-- Historical order items, prices, totals, and shipping
-  snapshots remain unchanged.
-- Cancellation does not return products to the shopping cart.
-
-### Existing Order Compatibility
-
-Inventory restoration assumes that cancellable orders
-were created using the CAP-25 inventory decrement workflow.
-
-Existing orders created before CAP-25 must be checked
-before enabling cancellation in environments containing
-legacy order data.
-
-### Automated Tests
-
-```bash
-./mvnw test -Dtest=OrderServiceTest,OrderCancellationIntegrationTest,OrderApiControllerTest,OrderPageControllerTest
-```
-
-Test coverage includes:
-
-- Eligible and ineligible order statuses.
-- Customer ownership and authorization.
-- Multiple product inventory restoration.
-- Repeated and concurrent cancellation.
-- Inactive and missing products.
-- Stock overflow protection.
-- Transactional rollback.
-- REST API response codes.
-- Web UI visibility and feedback.
-- CSRF protection.
-
-## CAP-30: Checkout Rollback, Tampering, and Race Tests
-
-Automated tests verify checkout and order integrity under
-invalid requests, transaction failures, and concurrent operations.
-
-### Test Coverage
-
-- Client-supplied prices and totals cannot override server pricing.
-- Checkout rejects delivery addresses belonging to another customer.
-- Checkout rejects inactive products.
-- Concurrent checkout prevents overselling available stock.
-- Products are locked in a consistent order during checkout.
-- Failed checkout rolls back inventory changes, order persistence,
-  and cart deletion.
-- Concurrent customer cancellation and admin shipping cannot both succeed.
-- Cancellation restores stock exactly once.
-- Shipping prevents subsequent customer cancellation.
-- Order items, totals, ownership, and delivery snapshots remain unchanged
-  during concurrent status transitions.
-
-### Running Tests
-
-PostgreSQL integration tests:
-
-```bash
-./mvnw test -Dtest=CheckoutServiceIntegrationTest,OrderCancellationIntegrationTest
-```
-
-Checkout web request tampering tests:
-
-```bash
-./mvnw test -Dtest=CheckoutWebTest
-```
-
-Full regression suite:
-
-```bash
-./mvnw test
-```
-
-The PostgreSQL integration tests use the `postgres-test` profile.
-
-HTTP request tampering is tested using MockMvc, while persisted
-pricing and transaction integrity are verified using PostgreSQL
-integration tests.
-
-No API contracts or UI components were changed.
-
-## API Error Handling
-
-Controller-handled API exceptions use Spring `ProblemDetail` responses. Authentication endpoints with plain-text responses and redirects/CSRF failures generated by Spring Security are exceptions; see [API reference](docs/api.md#authentication-csrf-and-errors).
-
-### Validation Error — 400 Bad Request
-
-Returned when request data fails validation.
-
-Example:
-
-{
-  "title": "Validation failed",
-  "status": 400,
-  "detail": "One or more fields are invalid.",
-  "errors": {
-    "email": "Email must be valid",
-    "password": "Password is required"
-  }
-}
-
-### Forbidden — 403 Forbidden
-
-Returned when the user does not have permission to access a resource.
-
-Example:
-
-{
-  "title": "Forbidden",
-  "status": 403,
-  "detail": "You do not have permission to access this resource."
-}
-
-### Resource Not Found — 404 Not Found
-
-Returned when the requested resource does not exist.
-
-Example:
-
-{
-  "title": "Resource not found",
-  "status": 404,
-  "detail": "The requested resource was not found."
-}
-
-### Conflict — 409 Conflict
-
-Returned when the request conflicts with existing data, such as registering an email address that is already registered.
-
-Example:
-
-{
-  "title": "Conflict",
-  "status": 409,
-  "detail": "Email is already registered"
-}
-
-### Internal Server Error — 500
-
-Returned when an unexpected server error occurs.
-
-Example:
-
-{
-  "title": "Internal server error",
-  "status": 500,
-  "detail": "An unexpected error occurred."
-}
-
-Internal exception messages, stack traces, SQL errors, and other sensitive implementation details are not exposed in API responses.
+| GET | `/api/cart` | Retrieve the authenticated customer's cart |
+| POST | `/api/cart/items` | Add a product (`{"productId":10,"quantity":2}`) |
+| PATCH | `/api/cart/items/{itemId}` | Change quantity (`{"quantity":2}`) |
+| DELETE | `/api/cart/items/{itemId}` | Remove an owned cart item |
+
+All mutations return the updated `CartResponse` (`cartId`, `items`, `subtotal`).
+`itemId` identifies a **cart item**, not a product. Prices are read live from
+PostgreSQL (`BigDecimal`); `available` indicates the product is active with
+sufficient stock. A cart does not reserve inventory. Adding the same product
+increases its existing quantity; the combined quantity cannot exceed current stock.
+Concurrent additions for the same customer are serialized on the customer row lock.
+Adding a product with no existing cart creates one; `GET` never creates a cart.
+Unavailable items stay in the cart/subtotal and can still be removed. Coverage:
+`CartServiceTest`, `CartApiControllerTest`.
+
+### Customer Delivery Addresses
+
+`/addresses` (UI) and `/api/addresses` (JSON) manage the authenticated customer's own
+addresses. Create/update fields: `title` (≤100), `city` (≤100), `district` (≤100),
+`addressLine` (≤200), `phone` (≤20) — all required/nonblank; `defaultAddress` is
+optional. Endpoints:
+`GET /api/addresses`, `GET /api/addresses/default`, `POST /api/addresses`,
+`PUT /api/addresses/{id}`, `DELETE /api/addresses/{id}`.
+
+### Transactional Order Creation and Snapshots (CAP-24)
+
+`CheckoutService.checkout(email, deliveryAddressId)` creates the order, order-item
+snapshots, and delivery-address snapshot in a single transaction; cart items are
+cleared only on success. Client-supplied prices/totals are never accepted.
+Server-side pricing uses `BigDecimal` with `RoundingMode.HALF_UP`; `subtotal ==
+total`. Persisted snapshots are immutable (`updatable=false`, unmodifiable
+collections, guarded setters). Coverage: `CheckoutServiceIntegrationTest` (29 tests).
+
+### Concurrent Checkout Inventory (CAP-25)
+
+Checkout acquires pessimistic write locks on product rows in ascending product-ID
+order; products are refreshed before stock/price checks; stock decrement shares the
+transaction with order persistence and cart clearing. Insufficient stock or an
+inactive product throws `ConflictException` (HTTP `409`). Covered by PostgreSQL
+integration tests for oversell, multi-product rollback, and stock restoration.
+
+### Customer Order Cancellation (CAP-27)
+
+Customers can cancel their own orders while `PENDING` or `CONFIRMED`
+(`OrderStatus.isCancellable()`). `POST /orders/{id}/cancel` /
+`POST /api/orders/{id}/cancel` restore purchased quantities within one transaction,
+locking customer, order, and products (ascending ID order). `SHIPPED`, `DELIVERED`,
+and `CANCELLED` are not cancellable; `cancellable` is exposed in order detail.
+Coverage: `OrderServiceTest`, `OrderCancellationIntegrationTest`,
+`OrderApiControllerTest`, `OrderPageControllerTest`.
+
+### CAP-30: Checkout rollback, tampering, and race tests
+
+Automated tests verify server pricing cannot be overridden, foreign-address and
+inactive-product rejection, oversell prevention, consistent lock ordering, full
+rollback on failure, and that concurrent customer cancellation and admin shipping
+cannot both succeed. Run with `./mvnw test` (full regression) or the individual
+commands referenced in the feature section above.
+
+### API Error Handling
+
+Controller-handled API exceptions use Spring `ProblemDetail` responses
+(`application/problem+json`). Authentication endpoints with plain-text responses and
+redirects/CSRF failures generated by Spring Security are exceptions (see
+[`docs/api.md`](docs/api.md#authentication-csrf-and-errors)). Examples:
+
+- `400 Validation failed` — `{"title":"Validation failed","status":400,"detail":"One or more fields are invalid.","errors":{"email":"Email must be valid"}}`
+- `403 Forbidden` — `{"title":"Forbidden","status":403,"detail":"You do not have permission to access this resource."}`
+- `404 Resource not found` — `{"title":"Resource not found","status":404,"detail":"The requested resource was not found."}`
+- `409 Conflict` — `{"title":"Conflict","status":409,"detail":"Email is already registered"}`
+- `500 Internal server error` — `{"title":"Internal server error","status":500,"detail":"An unexpected error occurred."}`
+
+Internal exception messages, stack traces, SQL errors, and other sensitive details
+are not exposed in API responses.

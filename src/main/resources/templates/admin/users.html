@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin users')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<div class="admin-shell">
+    <aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
+    <main id="main" class="admin-main">
+        <h1>Users</h1>
+        <form th:action="@{/admin/users}" method="get" class="card order-filters">
+            <div class="field">
+                <label for="query">Search by name or email</label>
+                <input id="query" name="query" type="search" maxlength="150" th:value="${query}" placeholder="Name or email">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Search users</button>
+                <a class="btn btn-ghost" th:href="@{/admin/users}">Clear</a>
+            </div>
+        </form>
+        <div th:if="${filterError}" class="flash flash-error" role="alert" th:text="${filterError}">Invalid search</div>
+        <div th:if="${page.empty and filterError == null}" class="empty-state card">
+            <h2>No users found</h2>
+            <p>Try another name or email.</p>
+        </div>
+        <div th:unless="${page.empty}" class="table-wrap">
+            <table>
+                <caption class="visually-hidden">Users matching search</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                    <tr th:each="user : ${page.content}">
+                        <td th:text="${user.firstName + ' ' + user.lastName}">Name</td>
+                        <td th:text="${user.email}">email@example.com</td>
+                        <td th:text="${user.role}">CUSTOMER</td>
+                        <td><span class="badge" th:classappend="${user.enabled} ? 'badge-ok' : 'badge-warn'"
+                                  th:text="${user.enabled} ? 'Enabled' : 'Disabled'">Enabled</span></td>
+                        <td>
+                            <a class="btn btn-ghost btn-sm" th:href="@{/admin/users/{id}(id=${user.id})}"
+                               th:aria-label="${'View details for ' + user.email}">View details</a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <nav th:if="${page.totalPages > 1}" class="pagination" aria-label="Admin user pages">
+            <a th:if="${page.hasPrevious()}" class="btn btn-ghost"
+               th:href="@{/admin/users(page=${page.number - 1},size=${page.size},query=${query})}">Previous</a>
+            <span th:text="'Page ' + ${page.number + 1} + ' of ' + ${page.totalPages}">Page 1 of 1</span>
+            <a th:if="${page.hasNext()}" class="btn btn-ghost"
+               th:href="@{/admin/users(page=${page.number + 1},size=${page.size},query=${query})}">Next</a>
+        </nav>
+    </main>
+</div>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

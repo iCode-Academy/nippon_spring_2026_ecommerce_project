@@ -31,38 +31,7 @@
         </div>
     </section>
 
-    <h2>Registered users</h2>
-
-    <div th:if="${#lists.isEmpty(users)}" class="empty-state card">
-        <h3>No users yet</h3>
-        <p>Registered customers will appear in this table.</p>
-    </div>
-
-    <div th:unless="${#lists.isEmpty(users)}" class="table-wrap">
-        <table>
-            <caption class="visually-hidden">All registered users</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">Enabled</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="user : ${users}">
-                    <td th:text="${user.firstName + ' ' + user.lastName}">Name</td>
-                    <td th:text="${user.email}">email@example.com</td>
-                    <td>
-                        <span class="badge"
-                              th:classappend="${user.role.name() == 'ADMIN'} ? 'badge-accent'"
-                              th:text="${user.role}">CUSTOMER</span>
-                    </td>
-                    <td th:text="${user.enabled ? 'Yes' : 'No'}">Yes</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    <p><a class="btn btn-primary" th:href="@{/admin/users}">Search and manage users</a></p>
 </main>
 </div>
 

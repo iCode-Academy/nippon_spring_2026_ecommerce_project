@@ -132,7 +132,11 @@ class OrderPageControllerTest {
                                 .with(user("nora@example.com").roles("CUSTOMER")))
                                 .andExpect(status().isOk())
                                 .andExpect(view().name("orders"))
-                                .andExpect(model().attributeExists("orders"));
+                                .andExpect(model().attributeExists("orders"))
+                                .andExpect(content().string(containsString("<td>#42</td>")))
+                                .andExpect(content().string(containsString("href=\"/orders/42\"")))
+                                .andExpect(content().string(containsString("aria-label=\"View details for order #42\"")))
+                                .andExpect(content().string(not(containsString(">#42</a>"))));
         }
 
         @Test

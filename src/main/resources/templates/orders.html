@@ -33,13 +33,12 @@
                     <th scope="col">Status</th>
                     <th scope="col">Items</th>
                     <th scope="col">Total</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="order : ${orders}">
-                    <td>
-                        <a th:href="@{/orders/{id}(id=${order.id})}" th:text="'#' + ${order.id}">#1</a>
-                    </td>
+                    <td th:text="'#' + ${order.id}">#1</td>
                     <td th:text="${order.createdAt}">2026-01-01</td>
                     <td>
                         <span class="badge"
@@ -48,6 +47,8 @@
                     </td>
                     <td th:text="${#lists.size(order.items)}">0</td>
                     <td th:text="'$' + ${order.total}">$0.00</td>
+                    <td><a class="btn btn-ghost btn-sm" th:href="@{/orders/{id}(id=${order.id})}"
+                           th:aria-label="|View details for order #${order.id}|">View details</a></td>
                 </tr>
             </tbody>
         </table>

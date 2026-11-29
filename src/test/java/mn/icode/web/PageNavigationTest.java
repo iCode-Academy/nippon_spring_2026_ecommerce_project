@@ -301,27 +301,25 @@ class PageNavigationTest {
         }
 
         @Test
-        void adminDashboardShowsEmptyStateWhenNoUsers() throws Exception {
-                when(userRepository.findAll()).thenReturn(List.of());
+        void adminDashboardLinksToUserManagementWhenNoUsers() throws Exception {
                 when(userRepository.count()).thenReturn(0L);
                 when(orderRepository.count()).thenReturn(0L);
                 when(productRepository.count()).thenReturn(0L);
 
                 mockMvc.perform(get("/admin").with(user("boss@example.com").roles("ADMIN")))
                                 .andExpect(status().isOk())
-                                .andExpect(content().string(containsString("No users yet")));
+                                .andExpect(content().string(containsString("Search and manage users")));
         }
 
         @Test
-        void adminDashboardShowsUsersTableWhenUsersExist() throws Exception {
-                when(userRepository.findAll()).thenReturn(List.of(customer()));
+        void adminDashboardLinksToUserManagementWhenUsersExist() throws Exception {
                 when(userRepository.count()).thenReturn(1L);
                 when(orderRepository.count()).thenReturn(0L);
                 when(productRepository.count()).thenReturn(0L);
 
                 mockMvc.perform(get("/admin").with(user("boss@example.com").roles("ADMIN")))
                                 .andExpect(status().isOk())
-                                .andExpect(content().string(containsString("nora@example.com")));
+                                .andExpect(content().string(containsString("/admin/users")));
         }
 
         @Test

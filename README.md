@@ -21,9 +21,11 @@ The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layo
 | `/admin/products` | GET | `ADMIN` only | `admin/products` | JavaScript-driven product management page: create/edit products, manage images, toggle active state, adjust stock |
 | `/admin/orders` | GET | `ADMIN` only | `admin/orders` | Filtered, paginated orders by customer email, status and UTC date range |
 | `/admin/orders/{id}` | GET | `ADMIN` only | `admin/order-detail` | Customer, shipping and item snapshots, totals and current status |
+| `/admin/users` | GET | `ADMIN` only | `admin/users` | Searchable, paginated user list |
+| `/admin/users/{id}` | GET | `ADMIN` only | `admin/user-detail` | Account detail and enable/disable action |
 | `/logout` | POST | Authenticated | — | Form in the navigation; redirects to `/login?logout` |
 
-Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, and *Back to shop*. The active link is highlighted in both navigation areas; on screens at or below 60rem the admin sidebar becomes a horizontally scrollable navigation strip. Non-`/api` POSTs require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid `X-CSRF-TOKEN` header for mutations.
+ Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, *Users*, and *Back to shop*. The active link is highlighted in both navigation areas; on screens at or below 60rem the admin sidebar becomes a horizontally scrollable navigation strip. Non-`/api` POSTs require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid `X-CSRF-TOKEN` header for mutations.
 
 The catalog has two distinct entry points: **Shop** (`/home`) is the quick active-product list, while **Products** (`/products`) is the searchable catalog with filters, sorting, result count, active filter chips, and numbered pagination. Both render cards from `templates/fragments/product-card.html` with an image thumbnail, stock badge, price, and *View details* action. The admin product page has a breadcrumb, an *Add product* shortcut, inline stock editing, busy states, and a success flash.
 
@@ -66,6 +68,18 @@ The page at `/admin/products` is linked from the admin sidebar. It uses `static/
 | `/api/admin/products/{productId}/images/{imageId}` | DELETE | `204` no content | `404` unknown product or image |
 
 The product table has no "Updated At" column because products do not store an update timestamp. The active-state and stock buttons use the same CSRF-protected API and refresh the table after each mutation.
+
+### Admin users (CAP-33)
+
+The ADMIN-only pages `/admin/users` and `/admin/users/{id}` provide search, pagination, account detail, and enable/disable actions. The dashboard links to the users page. Each row has a **View details** link in the Actions column; user names are plain text. The detail page shows the user's account and the **Disable user** or **Enable user** action, including mutation errors. Empty searches and invalid pagination display informative messages. The API returns only `id`, `firstName`, `lastName`, `email`, `role`, `enabled`, and `createdAt` (never passwords or addresses).
+
+| Route | Method | Success | Errors |
+|---|---|---|---|
+| `/api/admin/users` | GET | `200`, paged user DTOs | `400` invalid page/size/query; `403` CUSTOMER |
+| `/api/admin/users/{id}` | GET | `200`, user DTO | `404` unknown ID; `403` CUSTOMER |
+| `/api/admin/users/{id}/enabled` | PATCH | `200`, updated user DTO | `400` missing/invalid `enabled`; `403` CUSTOMER or missing CSRF; `404` unknown ID; `409` self-disable or last enabled admin |
+
+`GET /api/admin/users?query=example&page=0&size=20` searches case-insensitive substrings of first name, last name, and email. `page` is zero-based (default `0`); `size` defaults to `20` and must be 1–100. The query is trimmed, limited to 150 characters, and literal `%`/`_` characters are not wildcards. Results are ordered by `createdAt DESC, id DESC`; no matches return an empty `content` array. PATCH accepts only `{"enabled":false}` or `{"enabled":true}` and requires the CSRF header from the page's meta tags. Role changes are not supported. Disabling the current admin or the final enabled admin is refused; concurrent admin disables serialize on locked admin rows. A disabled account cannot log in, and its existing session is invalidated on the next request (including admin requests). Anonymous protected requests follow the existing login redirect.
 
 ### Admin orders (CAP-28)
 

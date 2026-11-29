@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Admin reviews')}"></head>
+
+<body>
+    <header th:replace="~{fragments/layout :: nav}"></header>
+
+    <div class="admin-shell">
+        <aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
+
+        <main id="main" class="admin-main">
+            <h1>Review moderation</h1>
+
+            <form th:action="@{/admin/reviews}" method="get" class="card order-filters">
+                <div class="field">
+                    <label for="status">Moderation status</label>
+                    <select id="status" name="status">
+                        <option value="">All statuses</option>
+                        <option th:each="option : ${statuses}" th:value="${option}" th:text="${option}"
+                            th:selected="${status == option}">PENDING</option>
+                    </select>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Filter reviews</button>
+                    <a class="btn btn-ghost" th:href="@{/admin/reviews}">Clear</a>
+                </div>
+            </form>
+
+            <div th:if="${filterError}" class="flash flash-error" role="alert" th:text="${filterError}">Invalid filters
+            </div>
+
+            <div th:if="${page.empty and filterError == null}" class="empty-state card">
+                <h2>No reviews found</h2>
+                <p>Try changing the moderation filter or clearing it.</p>
+            </div>
+
+            <div th:unless="${page.empty}" class="table-wrap">
+                <table>
+                    <caption class="visually-hidden">Reviews matching moderation filters</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Review</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Customer</th>
+                            <th scope="col">Product</th>
+                            <th scope="col">Rating</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Comment</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="review : ${page.content}">
+                            <td th:text="'#' + ${review.id}">#1</td>
+                            <td th:text="${review.createdAtDisplay()}">Jan 1, 2026</td>
+                            <td th:text="${review.authorName}">Customer</td>
+                            <td th:text="${review.productId}">1</td>
+                            <td th:text="${review.ratingStars()}"
+                                th:attr="aria-label=${review.rating} + ' out of 5 stars'">★★★★★</td>
+                            <td>
+                                <span class="badge"
+                                    th:classappend="${review.moderationStatus == 'APPROVED'} ? 'badge-ok' : (${review.moderationStatus == 'REJECTED'} ? 'badge-warn' : '')"
+                                    th:text="${review.moderationStatus}">PENDING</span>
+                            </td>
+                            <td th:text="${review.comment}">Review comment</td>
+                            <td>
+                                <a class="btn btn-ghost" th:href="@{/admin/reviews/{id}(id=${review.id})}">
+                                    View
+                                </a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <nav th:if="${page.totalPages > 1}" class="pagination" aria-label="Admin review pages">
+                <a th:if="${page.hasPrevious()}" class="btn btn-ghost"
+                    th:href="@{/admin/reviews(page=${page.number - 1},size=${page.size},status=${status})}">
+                    Previous
+                </a>
+                <span th:text="'Page ' + ${page.number + 1} + ' of ' + ${page.totalPages}">
+                    Page 1 of 1
+                </span>
+                <a th:if="${page.hasNext()}" class="btn btn-ghost"
+                    th:href="@{/admin/reviews(page=${page.number + 1},size=${page.size},status=${status})}">
+                    Next
+                </a>
+            </nav>
+        </main>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+
+</html>

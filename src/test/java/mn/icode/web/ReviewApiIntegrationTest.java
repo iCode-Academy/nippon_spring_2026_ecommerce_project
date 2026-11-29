@@ -1,32 +1,31 @@
 package mn.icode.web;
+import java.math.BigDecimal;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
-
-import java.math.BigDecimal;
-import java.util.UUID;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import jakarta.transaction.Transactional;
 import mn.icode.entity.Category;
@@ -409,4 +408,103 @@ class ReviewApiIntegrationTest {
                 .andExpect(content().string(containsString("Save changes")))
                 .andExpect(content().string(containsString("js-delete-review")));
     }
+
+    @Test
+void admin_canListFilterAndViewReviews() throws Exception {
+    Product product = saveProduct("Admin Review Pen");
+    String suffix = UUID.randomUUID().toString();
+
+    User pendingCustomer = saveCustomer("pending-" + suffix + "@example.com");
+    User approvedCustomer = saveCustomer("approved-" + suffix + "@example.com");
+
+    Review pending = reviewRepository.save(
+            new Review(pendingCustomer, product, 4, "Waiting for approval"));
+
+    Review approved = saveApprovedReview(
+            approvedCustomer, product, 5, "Already approved");
+
+    mockMvc.perform(get("/api/admin/reviews")
+                    .param("status", "PENDING")
+                    .with(user("admin@example.com").roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content", hasSize(1)))
+            .andExpect(jsonPath("$.content[0].id").value(pending.getId()))
+            .andExpect(jsonPath("$.content[0].moderationStatus").value("PENDING"));
+
+    mockMvc.perform(get("/api/admin/reviews")
+                    .with(user("admin@example.com").roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content", hasSize(2)));
+
+    mockMvc.perform(get("/api/admin/reviews/{id}", approved.getId())
+                    .with(user("admin@example.com").roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(approved.getId()))
+            .andExpect(jsonPath("$.moderationStatus").value("APPROVED"));
+}
+
+@Test
+void admin_publishAndHideReview_updatesPublicAggregates() throws Exception {
+    Product product = saveProduct("Moderated Review Pen");
+    User customer = saveCustomer(
+            "moderation-" + UUID.randomUUID() + "@example.com");
+
+    Review review = reviewRepository.save(
+            new Review(customer, product, 4, "Moderation test review"));
+
+    var admin = user("admin@example.com").roles("ADMIN");
+
+    // Publish
+    mockMvc.perform(patch("/api/admin/reviews/{id}/publish", review.getId())
+                    .with(admin)
+                    .with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.moderationStatus").value("APPROVED"));
+
+    // Published review contributes to the public aggregate.
+    mockMvc.perform(get("/api/products/{id}/reviews", product.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reviews", hasSize(1)))
+            .andExpect(jsonPath("$.summary.publishedReviewCount").value(1))
+            .andExpect(jsonPath("$.summary.averageRating").value(4.0));
+
+    // Publishing again must return a conflict.
+    mockMvc.perform(patch("/api/admin/reviews/{id}/publish", review.getId())
+                    .with(admin)
+                    .with(csrf()))
+            .andExpect(status().isConflict());
+
+    // Hide
+    mockMvc.perform(patch("/api/admin/reviews/{id}/hide", review.getId())
+                    .with(admin)
+                    .with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.moderationStatus").value("REJECTED"));
+
+    // Hidden review no longer contributes to the public aggregate.
+    mockMvc.perform(get("/api/products/{id}/reviews", product.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reviews", hasSize(0)))
+            .andExpect(jsonPath("$.summary.publishedReviewCount").value(0))
+            .andExpect(jsonPath("$.summary.averageRating", nullValue()));
+
+    // Hiding again must return a conflict.
+    mockMvc.perform(patch("/api/admin/reviews/{id}/hide", review.getId())
+                    .with(admin)
+                    .with(csrf()))
+            .andExpect(status().isConflict());
+}
+
+@Test
+void customer_cannotAccessAdminReviewModeration() throws Exception {
+    mockMvc.perform(get("/api/admin/reviews")
+                    .with(user("customer@example.com").roles("CUSTOMER")))
+            .andExpect(status().isForbidden());
+}
+@Test
+void guest_cannotAccessAdminReviewModeration() throws Exception {
+    mockMvc.perform(get("/api/admin/reviews"))
+            .andExpect(status().isFound());
+}
+
 }

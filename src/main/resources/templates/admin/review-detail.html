@@ -1,0 +1,85 @@
+
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin review detail')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+
+<div class="admin-shell">
+    <aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
+
+    <main id="main" class="admin-main">
+        <p><a th:href="@{/admin/reviews}">&larr; Back to reviews</a></p>
+
+        <h1 th:text="'Review #' + ${review.id}">Review #1</h1>
+
+        <section id="reviewModerationPanel"
+                 class="card admin-order-status"
+                 th:attr="data-review-id=${review.id},
+                          data-current-status=${review.moderationStatus}">
+            <h2>Moderation status</h2>
+
+            <p>
+                Current status:
+                <span id="currentStatus" class="badge"
+                      th:classappend="${review.moderationStatus == 'APPROVED'} ? 'badge-ok' : (${review.moderationStatus == 'REJECTED'} ? 'badge-warn' : '')"
+                      th:text="${review.moderationStatus}">PENDING</span>
+            </p>
+
+            <div id="moderationFeedback" class="flash-region"
+                 role="status" aria-live="polite" aria-atomic="true"></div>
+
+            <div class="admin-status-actions">
+                <p>Choose a moderation action:</p>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-primary"
+                            data-action="publish"
+                            th:disabled="${review.moderationStatus == 'APPROVED'}">
+                        Publish review
+                    </button>
+
+                    <button type="button" class="btn btn-danger"
+                            data-action="hide"
+                            th:disabled="${review.moderationStatus == 'REJECTED'}">
+                        Hide review
+                    </button>
+                </div>
+            </div>
+
+            <p class="muted">
+                Published reviews are visible to customers and included in
+                product rating aggregates. Hidden and pending reviews are not.
+            </p>
+        </section>
+
+        <section class="card admin-order-details">
+            <h2>Review information</h2>
+            <dl>
+                <dt>Customer</dt>
+                <dd th:text="${review.authorName}">Customer</dd>
+
+                <dt>Product ID</dt>
+                <dd th:text="${review.productId}">1</dd>
+
+                <dt>Rating</dt>
+                <dd th:text="${review.ratingStars()}">★★★★★</dd>
+
+                <dt>Submitted</dt>
+                <dd th:text="${review.createdAtDisplay()}">Jan 1, 2026</dd>
+
+                <dt>Moderation status</dt>
+                <dd th:text="${review.moderationStatus}">PENDING</dd>
+            </dl>
+        </section>
+
+        <section class="card admin-order-details">
+            <h2>Customer comment</h2>
+            <p th:text="${review.comment}">Review comment</p>
+        </section>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/admin-review-moderation.js(v=1)}"></script>
+</body>
+</html>

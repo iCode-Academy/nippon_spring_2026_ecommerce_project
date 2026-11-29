@@ -25,7 +25,6 @@ public class AdminPageController {
 
     @GetMapping("/admin")
     public String dashboard(Model model) {
-        model.addAttribute("users", userRepository.findAll());
         model.addAttribute("userCount", userRepository.count());
         model.addAttribute("orderCount", orderRepository.count());
         model.addAttribute("productCount", productRepository.count());

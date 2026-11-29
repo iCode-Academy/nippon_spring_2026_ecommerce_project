@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin user detail')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+<div class="admin-shell">
+    <aside th:replace="~{fragments/admin-sidebar :: adminSidebar}"></aside>
+    <main id="main" class="admin-main">
+        <p><a th:href="@{/admin/users}">&larr; Back to users</a></p>
+        <h1 th:text="${user.firstName + ' ' + user.lastName}">User</h1>
+        <section class="card admin-order-details" id="userPanel" th:attr="data-user-id=${user.id},data-enabled=${user.enabled}">
+            <h2>Account</h2>
+            <dl>
+                <dt>Email</dt><dd th:text="${user.email}">email@example.com</dd>
+                <dt>Role</dt><dd th:text="${user.role}">CUSTOMER</dd>
+                <dt>Joined</dt><dd th:text="${user.createdAt}">2026-01-01</dd>
+                <dt>Status</dt><dd id="userStatus" class="badge" th:classappend="${user.enabled} ? 'badge-ok' : 'badge-warn'"
+                    th:text="${user.enabled} ? 'Enabled' : 'Disabled'">Enabled</dd>
+            </dl>
+            <div id="userFeedback" class="flash-region" aria-live="polite"></div>
+            <button id="userToggle" type="button" class="btn" th:classappend="${user.enabled} ? 'btn-danger' : 'btn-primary'"
+                    th:text="${user.enabled} ? 'Disable user' : 'Enable user'">Disable user</button>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/admin-users.js(v=3)}"></script>
+</body>
+</html>

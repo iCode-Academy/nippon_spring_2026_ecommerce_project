@@ -23,6 +23,10 @@
                         th:classappend="${#strings.startsWith(nav.currentPath, '/admin/orders')} ? 'is-active'">Orders</a>
                 </li>
                 <li>
+                    <a class="admin-nav-link" th:href="@{/admin/users}"
+                        th:classappend="${#strings.startsWith(nav.currentPath, '/admin/users')} ? 'is-active'">Users</a>
+                </li>
+                <li>
                     <a class="admin-nav-link" th:href="@{/admin/reviews}"
                         th:classappend="${#strings.startsWith(nav.currentPath, '/admin/reviews')} ? 'is-active'">Reviews</a>
                 </li>

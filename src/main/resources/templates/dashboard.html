@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Dashboard')}"></head>
+
+<body>
+<header th:replace="~{fragments/layout :: nav}"></header>
+
+<main id="main" class="container account-shell">
+    <aside th:replace="~{fragments/account :: accountNav}"></aside>
+    <div class="account-main dashboard-page">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <div class="account-page-header">
+        <p class="eyebrow">Your account</p>
+        <h1>Dashboard</h1>
+        <p class="muted">A quick overview of your orders, cart, addresses and reviews.</p>
+    </div>
+
+    <!-- Order status counts -->
+    <section class="dashboard-section" aria-labelledby="order-status-heading">
+        <h2 id="order-status-heading">Order status</h2>
+        <div class="stat-grid">
+            <div class="card stat" th:each="statusCount : ${summary.orderStatusCounts()}">
+                <p class="stat-value" th:text="${statusCount.count()}">0</p>
+                <p class="stat-label" th:text="${statusCount.status()}">PENDING</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Recent orders -->
+    <section class="card dashboard-section" aria-labelledby="recent-orders-heading">
+        <div class="dashboard-section-header">
+            <h2 id="recent-orders-heading">Recent orders</h2>
+            <a th:if="${!#lists.isEmpty(summary.recentOrders())}" th:href="@{/orders}" class="btn btn-ghost btn-sm">View all orders</a>
+        </div>
+
+        <div th:if="${#lists.isEmpty(summary.recentOrders())}" class="empty-state">
+            <h3>No orders yet</h3>
+            <p>When you place an order it will show up here.</p>
+            <a th:href="@{/home}" class="btn btn-primary">Browse products</a>
+        </div>
+
+        <ul th:unless="${#lists.isEmpty(summary.recentOrders())}" class="recent-order-list">
+            <li class="recent-order-item" th:each="order : ${summary.recentOrders()}">
+                <div class="recent-order-meta">
+                    <strong th:text="'#' + ${order.id()}">#1</strong>
+                    <span class="muted recent-order-date" th:text="${order.createdAt()}">2026-01-01</span>
+                </div>
+                <span class="badge"
+                      th:classappend="${order.status() == 'CANCELLED'} ? 'badge-warn' : (${order.status() == 'DELIVERED'} ? 'badge-ok' : '')"
+                      th:text="${order.status()}">PENDING</span>
+                <span class="recent-order-total" th:text="'$' + ${order.total()}">$0.00</span>
+                <a class="btn btn-ghost btn-sm" th:href="@{/orders/{id}(id=${order.id()})}"
+                   th:aria-label="|View details for order #${order.id()}|">View details</a>
+            </li>
+        </ul>
+    </section>
+
+    <!-- Cart and default address -->
+    <div class="dashboard-grid">
+        <section class="card dashboard-section" aria-labelledby="cart-summary-heading">
+            <h2 id="cart-summary-heading">Cart</h2>
+
+            <div th:if="${summary.cartSummary().itemCount() == 0}" class="empty-state">
+                <h3>Your cart is empty</h3>
+                <p>Add products to your cart to see them here.</p>
+                <a th:href="@{/home}" class="btn btn-primary">Start shopping</a>
+            </div>
+
+            <div th:unless="${summary.cartSummary().itemCount() == 0}">
+                <p class="muted" th:text="|${summary.cartSummary().itemCount()} item(s) · ${summary.cartSummary().totalQuantity()} unit(s)|">
+                    2 items · 3 units
+                </p>
+                <p class="price dashboard-cart-subtotal" th:text="'$' + ${summary.cartSummary().subtotal()}">$0.00</p>
+                <a th:href="@{/cart}" class="btn btn-secondary">View cart</a>
+            </div>
+        </section>
+
+        <section class="card dashboard-section" aria-labelledby="default-address-heading">
+            <h2 id="default-address-heading">Default address</h2>
+
+            <div th:if="${summary.defaultAddress() == null}" class="empty-state">
+                <h3>No default address set</h3>
+                <p>Add a delivery address to speed up checkout.</p>
+                <a th:href="@{/addresses}" class="btn btn-primary">Add an address</a>
+            </div>
+
+            <div th:unless="${summary.defaultAddress() == null}" class="dashboard-address">
+                <p class="address-title" th:text="${summary.defaultAddress().title}">Home</p>
+                <p class="address-location">
+                    <span th:text="${summary.defaultAddress().city}">City</span><span
+                        th:if="${summary.defaultAddress().district != null and !#strings.isEmpty(summary.defaultAddress().district)}"
+                        th:text="' · ' + ${summary.defaultAddress().district}"> · District</span>
+                </p>
+                <p th:if="${summary.defaultAddress().addressLine != null and !#strings.isEmpty(summary.defaultAddress().addressLine)}"
+                   th:text="${summary.defaultAddress().addressLine}">Street address</p>
+                <a th:href="@{/addresses}" class="btn btn-secondary">Manage addresses</a>
+            </div>
+        </section>
+    </div>
+
+    <!-- Reviews and review opportunities -->
+    <section class="card dashboard-section" aria-labelledby="reviews-heading">
+        <div class="dashboard-section-header">
+            <h2 id="reviews-heading">Reviews</h2>
+        </div>
+
+        <div class="stat-grid review-summary-grid">
+            <div class="card stat">
+                <p class="stat-value" th:text="${summary.reviewSummary().totalReviews()}">0</p>
+                <p class="stat-label">Total reviews</p>
+            </div>
+            <div class="card stat">
+                <p class="stat-value" th:text="${summary.reviewSummary().approvedCount()}">0</p>
+                <p class="stat-label">Approved</p>
+            </div>
+            <div class="card stat">
+                <p class="stat-value" th:text="${summary.reviewSummary().pendingCount()}">0</p>
+                <p class="stat-label">Pending</p>
+            </div>
+            <div class="card stat">
+                <p class="stat-value" th:text="${summary.reviewSummary().rejectedCount()}">0</p>
+                <p class="stat-label">Rejected</p>
+            </div>
+        </div>
+
+        <h3 class="review-opportunities-title">Write a review</h3>
+        <ul th:if="${!#lists.isEmpty(summary.reviewOpportunities())}" class="review-opportunity-list">
+            <li class="review-opportunity-item" th:each="opportunity : ${summary.reviewOpportunities()}">
+                <span class="review-opportunity-name" th:text="${opportunity.productName()}">Product name</span>
+                <a class="btn btn-sm btn-secondary" th:href="@{/products/{id}(id=${opportunity.productId()})}"
+                   th:aria-label="|Write a review for ${opportunity.productName()}|">Write a review</a>
+            </li>
+        </ul>
+
+        <div th:if="${#lists.isEmpty(summary.reviewOpportunities())}" class="empty-state">
+            <h3 th:text="${summary.reviewSummary().totalReviews() == 0} ? 'No reviews yet' : 'All delivered items reviewed'">No reviews yet</h3>
+            <p th:if="${summary.reviewSummary().totalReviews() == 0}">
+                Browse products to place an order, then review your purchases after delivery.
+            </p>
+            <p th:unless="${summary.reviewSummary().totalReviews() == 0}">
+                You have reviewed every delivered item. Thank you!
+            </p>
+        </div>
+    </section>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

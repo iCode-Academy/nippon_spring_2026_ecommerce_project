@@ -15,6 +15,7 @@ The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layo
 | `/products` | GET | Authenticated | `products/list` | Browse active products with search, filters, sorting, and pagination (CAP-15) |
 | `/products/{id}` | GET | Authenticated | `products/detail` | Product detail with ordered image gallery, stock state, category, price, and published-review summary (CAP-16) |
 | `/orders` | GET | Authenticated | `orders` | Current customer's orders table; empty state when none |
+| `/dashboard` | GET | `CUSTOMER` only | `dashboard` | Account overview: recent orders, order status counts, cart summary, default address, review summary and review opportunities |
 | `/checkout` | GET / POST | `CUSTOMER` only | `checkout` / redirect | Review cart and choose owned address; POST creates order and redirects to `/orders/{id}` |
 | `/admin` | GET | `ADMIN` only | `admin/dashboard` | Stats cards and users table; empty state when no users |
 | `/admin/categories` | GET | `ADMIN` only | `admin/categories` | JavaScript-driven category management page; renders the empty state when no categories exist |
@@ -240,6 +241,36 @@ The GET response is a `ProductReviewsResponse` with `productId`, a `summary` (`p
 The product detail page shows the average rating and published review count, the list of approved reviews (author display name, star rating, date, and comment), and — for signed-in customers — a create form (eligible customers), an edit/delete form (customers who already reviewed), or a clear eligibility note. All mutations use CSRF-protected `fetch()` requests and surface structured error messages. Empty and failure states are handled without breaking the layout, and the page is responsive across desktop and mobile viewports.
 
 Automated coverage lives in `ReviewApiIntegrationTest` (listing, moderation filtering, eligibility, validation, duplicates, ownership, CSRF/authentication, and detail-page rendering) and `CustomerReviewServiceTest` (service-level create/update/delete and ownership rules).
+
+
+## Customer Marketplace Activity Dashboard
+
+The dashboard at `/dashboard` (rendered by `templates/dashboard.html`) gives an authenticated customer a single overview of their marketplace activity, aggregating data from the existing orders, cart, addresses, and reviews modules. A JSON equivalent is exposed at `GET /api/dashboard`.
+
+### Summary sections
+
+| Section | Source | Empty state |
+|---|---|---|
+| Recent orders | Latest orders of the authenticated customer (newest first), with number, date, total, status, and a link to `/orders/{id}` | "No orders yet — Browse products" |
+| Order status counts | Counts of the customer's orders grouped by `PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED` | Every status shown with a zero count |
+| Cart summary | Item count, total quantity, and subtotal (current prices) from the customer's active cart, with a link to `/cart` | "Your cart is empty — Start shopping" |
+| Default address | The customer's default shipping address, with a link to `/addresses` | "No default address set — Add an address" |
+| Review summary | The customer's submitted reviews grouped by moderation state (total, approved, pending, rejected) | "No reviews yet" |
+| Review opportunities | Delivered products the customer has not reviewed yet, each linking to `/products/{id}` to write a review | "No reviews yet" / "All delivered items reviewed" |
+
+Review opportunities follow the CAP-31/CAP-26 eligibility rule: a product appears only when it is in a `DELIVERED` order and the customer has no review for it yet.
+
+### Rules
+
+- **Strict owner scoping:** every query is keyed on the authenticated customer's id. A customer can never see another customer's orders, cart, address, reviews, or review opportunities, and client-supplied identifiers are ignored.
+- **Authentication & authorization:** `/dashboard` and `/api/dashboard` require the `CUSTOMER` role. Anonymous requests redirect to `/login`; `ADMIN` receives `403`.
+- **Empty and failure states:** a brand-new customer sees actionable empty states in every section; missing carts and missing default addresses are represented as zero/`null` without errors.
+
+### Response shape
+
+`GET /api/dashboard` returns a `DashboardSummary` with `recentOrders`, `orderStatusCounts` (one entry per status), `cartSummary`, `defaultAddress` (or `null`), `reviewSummary`, and `reviewOpportunities`.
+
+Automated coverage lives in `DashboardServiceTest` (owner-scoped metric building, empty state, and authorization) and `DashboardIntegrationTest` (populated dashboard, strict owner isolation, empty state, and unauthenticated/unauthorized access).
 
 
 ## Customer Cart REST API (CAP-18)

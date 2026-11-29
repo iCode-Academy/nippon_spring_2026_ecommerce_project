@@ -38,4 +38,20 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
         @EntityGraph(attributePaths = { "customer", "product" })
         Page<Review> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
+
+        /**
+         * Count of the given customer's reviews grouped by moderation status.
+         * Returns rows of {@code [ReviewStatus, Long]} for each status present.
+         */
+        @Query("""
+                select r.moderationStatus, count(r)
+                from Review r
+                where r.customer.id = :customerId
+                group by r.moderationStatus
+        """)
+        List<Object[]> countByCustomerGroupByStatus(@Param("customerId") Long customerId);
+
+        /** Product ids the given customer has already reviewed. */
+        @Query("select r.product.id from Review r where r.customer.id = :customerId")
+        List<Long> findProductIdsByCustomerId(@Param("customerId") Long customerId);
 }

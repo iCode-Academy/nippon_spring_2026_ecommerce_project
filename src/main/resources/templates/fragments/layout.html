@@ -7,7 +7,7 @@
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title th:text="${title} + ' · Nippon Shop'">Nippon Shop</title>
-    <link rel="stylesheet" th:href="@{/css/app.css(v=27)}">
+    <link rel="stylesheet" th:href="@{/css/app.css(v=28)}">
 </head>
 
 <body>
@@ -44,9 +44,10 @@
                 </li>
                 <li th:if="${nav.authenticated}" class="nav-account">
                     <details class="account-menu">
-                        <summary th:classappend="${#strings.startsWith(nav.currentPath, '/profile') or #strings.startsWith(nav.currentPath, '/orders') or #strings.startsWith(nav.currentPath, '/addresses')} ? 'nav-active'">Account <span aria-hidden="true">▾</span></summary>
+                        <summary th:classappend="${#strings.startsWith(nav.currentPath, '/dashboard') or #strings.startsWith(nav.currentPath, '/profile') or #strings.startsWith(nav.currentPath, '/orders') or #strings.startsWith(nav.currentPath, '/addresses')} ? 'nav-active'">Account <span aria-hidden="true">▾</span></summary>
                         <div class="account-menu-panel">
                             <p class="account-menu-user" th:text="${nav.name}">user@example.com</p>
+                            <a th:if="${!nav.admin}" th:href="@{/dashboard}">Dashboard</a>
                             <a th:href="@{/profile}">My profile</a>
                             <a th:if="${!nav.admin}" th:href="@{/orders}">My orders</a>
                             <a th:if="${!nav.admin}" th:href="@{/addresses}">Delivery addresses</a>

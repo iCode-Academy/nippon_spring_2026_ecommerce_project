@@ -6,6 +6,9 @@
         <p class="eyebrow">Your space</p>
         <h2>My account</h2>
         <nav aria-label="Account navigation" class="account-links">
+            <a th:href="@{/dashboard}"
+               th:classappend="${#strings.startsWith(nav.currentPath, '/dashboard')} ? 'is-active'"
+               th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/dashboard')} ? 'page'">Dashboard</a>
             <a th:href="@{/profile}"
                th:classappend="${#strings.startsWith(nav.currentPath, '/profile')} ? 'is-active'"
                th:attr="aria-current=${#strings.startsWith(nav.currentPath, '/profile')} ? 'page'">My profile</a>

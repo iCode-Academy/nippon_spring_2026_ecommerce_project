@@ -1,5 +1,7 @@
 # nippon_spring_2026_ecommerce_project
 
+For HTTP request/response examples and the verified API contract (products, cart, orders, admin orders, reviews, authentication, pagination and errors), see [API reference](docs/api.md).
+
 ## Web UI Routes (Thymeleaf)
 
 The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layout.html`) with role-aware navigation, flash messages, and a responsive stylesheet (`static/css/app.css`) that keeps keyboard focus visible and adapts at mobile breakpoints (max-width 60rem for the admin sidebar, 40rem for general layout).
@@ -12,8 +14,8 @@ The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layo
 | `/register` | GET | Public | `register` | Registration form |
 | `/register` | POST | Public | `register` / redirect | Validates input; on success flashes a message and redirects to `/login`; on duplicate email shows a form-level error; on unexpected failure shows an error flash |
 | `/home` | GET | Authenticated | `home` | Product cards; empty state when no active products |
-| `/products` | GET | Authenticated | `products/list` | Browse active products with search, filters, sorting, and pagination (CAP-15) |
-| `/products/{id}` | GET | Authenticated | `products/detail` | Product detail with ordered image gallery, stock state, category, price, and published-review summary (CAP-16) |
+| `/products` | GET | Public | `products/list` | Browse active products with search, filters, sorting, and pagination (CAP-15) |
+| `/products/{id}` | GET | Public | `products/detail` | Product detail with ordered image gallery, stock state, category, price, and published-review summary (CAP-16) |
 | `/orders` | GET | Authenticated | `orders` | Current customer's orders table; empty state when none |
 | `/dashboard` | GET | `CUSTOMER` only | `dashboard` | Account overview: recent orders, order status counts, cart summary, default address, review summary and review opportunities |
 | `/checkout` | GET / POST | `CUSTOMER` only | `checkout` / redirect | Review cart and choose owned address; POST creates order and redirects to `/orders/{id}` |
@@ -26,7 +28,7 @@ The server-rendered UI uses a shared Thymeleaf layout (`templates/fragments/layo
 | `/admin/users/{id}` | GET | `ADMIN` only | `admin/user-detail` | Account detail and enable/disable action |
 | `/logout` | POST | Authenticated | — | Form in the navigation; redirects to `/login?logout` |
 
- Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, *Users*, and *Back to shop*. The active link is highlighted in both navigation areas; on screens at or below 60rem the admin sidebar becomes a horizontally scrollable navigation strip. Non-`/api` POSTs require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid `X-CSRF-TOKEN` header for mutations.
+ Navigation differs by audience: anonymous users see *Sign in* / *Register*; authenticated customers additionally see *Shop*, *Products*, *My orders*, their email, and *Sign out*; admins get a single *Admin* link in the header plus a dedicated sidebar (`templates/fragments/admin-sidebar.html`) with *Dashboard*, *Products*, *Categories*, *Orders*, *Users*, and *Back to shop*. The active link is highlighted in both navigation areas; on screens at or below 60rem the admin sidebar becomes a horizontally scrollable navigation strip. Mutating requests require a CSRF token (Thymeleaf adds it automatically to `th:action` forms such as login, register, and sign out); `/api/auth/**` is CSRF-exempt; `/api/admin/**` requires both the `ADMIN` role and a valid CSRF token for mutations.
 
 The catalog has two distinct entry points: **Shop** (`/home`) is the quick active-product list, while **Products** (`/products`) is the searchable catalog with filters, sorting, result count, active filter chips, and numbered pagination. Both render cards from `templates/fragments/product-card.html` with an image thumbnail, stock badge, price, and *View details* action. The admin product page has a breadcrumb, an *Add product* shortcut, inline stock editing, busy states, and a success flash.
 
@@ -198,7 +200,7 @@ Both endpoints are publicly accessible without authentication. Product creation,
 
 ## Customer Product Detail (CAP-16)
 
-The detail page at `/products/{id}` is linked from each product card in `/home` and `/products`. It requires an authenticated user, like the browse page, and is rendered with `templates/products/detail.html` using the shared responsive layout.
+The detail page at `/products/{id}` is linked from each product card in `/home` and `/products`. It is public, like the browse page, and is rendered with `templates/products/detail.html` using the shared responsive layout.
 
 | Element | Source | Empty or failure state |
 |---|---|---|
@@ -953,7 +955,7 @@ No API contracts or UI components were changed.
 
 ## API Error Handling
 
-The API uses Spring `ProblemDetail` responses for consistent error handling.
+Controller-handled API exceptions use Spring `ProblemDetail` responses. Authentication endpoints with plain-text responses and redirects/CSRF failures generated by Spring Security are exceptions; see [API reference](docs/api.md#authentication-csrf-and-errors).
 
 ### Validation Error — 400 Bad Request
 

@@ -76,7 +76,13 @@ class OrderApiControllerTest {
                                 .with(user("nora@example.com").roles("CUSTOMER")))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.content[0].id").value(100))
-                                .andExpect(jsonPath("$.content[0].items[0].productName").value("Immutable Book Title"));
+                                .andExpect(jsonPath("$.content[0].createdAt").value("2026-11-27T10:00:00Z"))
+                                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                                .andExpect(jsonPath("$.content[0].total").value(50.00))
+                                .andExpect(jsonPath("$.content[0].itemCount").value(1))
+                                .andExpect(jsonPath("$.content[0].items[0].productName").value("Immutable Book Title"))
+                                .andExpect(jsonPath("$.content[0].items[0].lineTotal").value(50.00))
+                                .andExpect(jsonPath("$.totalElements").value(1));
         }
 
         @Test
@@ -103,6 +109,9 @@ class OrderApiControllerTest {
                                 .with(user("nora@example.com").roles("CUSTOMER")))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.id").value(5))
+                                .andExpect(jsonPath("$.shipCity").value("Ulaanbaatar"))
+                                .andExpect(jsonPath("$.subtotal").value(15.00))
+                                .andExpect(jsonPath("$.itemCount").value(1))
                                 .andExpect(jsonPath("$.items[0].productName").value("Snapshot Title"))
                                 .andExpect(jsonPath("$.cancellable").value(true));
         }

@@ -143,3 +143,24 @@ Admin list filter `status` is optional (`PENDING`, `APPROVED`, `REJECTED`); `pag
 ```
 
 Publishing any non-APPROVED review sets `APPROVED`; hiding any non-REJECTED review sets `REJECTED`. No JSON body is accepted/needed for moderation. Check `src/test/java/mn/icode/` for endpoint verification, including `ProductApiControllerTest`, `CartApiControllerTest`, `OrderApiControllerTest`, `AdminOrderStatusControllerTest`, and review endpoint tests.
+
+## Demo seed data (CAP-40)
+
+An opt-in `demo` Spring profile (`mn.icode.demo.DemoDataInitializer`) wipes and
+re-seeds a **deterministic** fixture on startup, so every endpoint above can be
+demonstrated immediately from a fresh clone. Activate it with
+`./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` (or
+`./scripts/reset-demo.sh`). It does **not** run under the default, `test`, or
+`postgres-test` profiles.
+
+| Entity | Seeded contents |
+|---|---|
+| Users | `admin@demo.shop` (`ADMIN`, `DemoAdmin123!`), `customer@demo.shop` (`CUSTOMER`, `DemoCustomer123!`), `reviewer@demo.shop` (`CUSTOMER`, `DemoReviewer123!`) |
+| Categories | `Electronics`, `Books`, `Home & Kitchen`, `Fashion` |
+| Products | 12 products across the 4 categories, varied prices/stock, searchable names — incl. one inactive (*Leather Wallet*) and one out-of-stock (*Smart Watch Series 5*) |
+| Orders | 6 orders spanning `PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED` |
+| Reviews | 2 `APPROVED`, 2 `PENDING` — plus a delivered product left unreviewed for the live moderation flow |
+
+The full timed walkthrough is in [`docs/demo-script.md`](demo-script.md); the
+requirement mapping and fresh-clone rehearsal are in
+[`docs/demo-checklist.md`](demo-checklist.md).

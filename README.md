@@ -9,6 +9,8 @@ PostgreSQL, run the app and tests, and log in — following only this file.
   [`docs/api.md`](docs/api.md)
 - **Final entity-relationship diagram** (Mermaid + full table reference):
   [`docs/erd.md`](docs/erd.md)
+- **Repeatable final demonstration** (timed script + requirement checklist):
+  [`docs/demo-script.md`](docs/demo-script.md) · [`docs/demo-checklist.md`](docs/demo-checklist.md)
 - **Contributing / branch workflow**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ---
@@ -22,11 +24,12 @@ PostgreSQL, run the app and tests, and log in — following only this file.
 5. [Database migrations (Flyway)](#database-migrations-flyway)
 6. [Running tests](#running-tests)
 7. [Accounts & first login](#accounts--first-login)
-8. [System architecture](#system-architecture)
-9. [Core business rules](#core-business-rules)
-10. [API & route overview](#api--route-overview)
-11. [Known limitations & out of scope](#known-limitations--out-of-scope)
-12. [Detailed feature reference](#detailed-feature-reference)
+8. [Demo data & final demonstration (CAP-40)](#demo-data--final-demonstration-cap-40)
+9. [System architecture](#system-architecture)
+10. [Core business rules](#core-business-rules)
+11. [API & route overview](#api--route-overview)
+12. [Known limitations & out of scope](#known-limitations--out-of-scope)
+13. [Detailed feature reference](#detailed-feature-reference)
 
 ---
 
@@ -233,10 +236,16 @@ The suite currently contains **475 tests** with **0 failures / 0 errors** (verif
 
 ## Accounts & first login
 
-**The system ships with no pre-seeded accounts.** There are no `INSERT`
-statements in the migrations and no data-seeder/`CommandLineRunner` component, so a
-fresh database contains zero users. Registration always creates a **CUSTOMER**
-account (`UserService.registerUser` forces `role = CUSTOMER`).
+> **Demo shortcut:** the opt-in `demo` profile seeds a ready-to-use ADMIN and
+> CUSTOMER (plus a second customer) with known credentials — see
+> [Demo data & final demonstration (CAP-40)](#demo-data--final-demonstration-cap-40).
+> The rest of this section describes the **default** profile.
+
+**In the default profile the system ships with no pre-seeded accounts.** There
+are no `INSERT` statements in the migrations and no
+data-seeder/`CommandLineRunner` component, so a fresh database contains zero
+users. Registration always creates a **CUSTOMER** account
+(`UserService.registerUser` forces `role = CUSTOMER`).
 
 ### Register a customer
 
@@ -269,6 +278,56 @@ only two roles — see `mn.icode.model.Role`.)
 > Because the schema is empty on first start, also create **categories and products**
 > through the admin UI (`/admin/categories`, `/admin/products`) before testing
 > checkout, cart, and reviews.
+
+---
+
+## Demo data & final demonstration (CAP-40)
+
+A repeatable final demonstration is delivered as an **opt-in `demo` Spring
+profile**. It is completely isolated from the default profile and every existing
+test: activating `demo` is the only way the seeder (`mn.icode.demo`) runs.
+
+### One-command reset & launch
+
+```bash
+# Docker (recommended): wipes the databases, re-runs Flyway, and seeds demo data
+./scripts/reset-demo.sh              # .\scripts\reset-demo.ps1 on Windows
+
+# ...or, without Docker (local PostgreSQL):
+psql -U postgres -c "DROP DATABASE IF EXISTS ecommerce; CREATE DATABASE ecommerce;"
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+```
+
+The `demo` profile wipes every business table and re-inserts a **deterministic**
+fixture on every startup, so the demo is identical each run. Wait for the log
+line `Demo data seeded (profile 'demo').`, then open http://localhost:8080.
+
+### Seeded demo credentials
+
+| Role | Email (login) | Password |
+|---|---|---|
+| ADMIN | `admin@demo.shop` | `DemoAdmin123!` |
+| CUSTOMER | `customer@demo.shop` | `DemoCustomer123!` |
+| CUSTOMER | `reviewer@demo.shop` | `DemoReviewer123!` |
+
+The fixture also includes: 4 categories, 12 products (varied stock/prices and
+searchable names, including one inactive and one out-of-stock product), orders in
+**every** lifecycle state (`PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`,
+`CANCELLED`), and reviews in `PENDING` and `APPROVED` states — plus a delivered
+product intentionally left **unreviewed** for the live moderation step.
+
+### Demonstration guide, checklist & rehearsal
+
+- **Timed, minute-by-minute walkthrough** (both roles, search, cart, checkout,
+  transition/cancellation, moderation, dashboards, and a rejected invalid
+  operation): [`docs/demo-script.md`](docs/demo-script.md).
+- **Requirement verification checklist** and **fresh-clone rehearsal** steps:
+  [`docs/demo-checklist.md`](docs/demo-checklist.md).
+- **Automated verification** of the whole demo flow:
+  `mn.icode.demo.FinalDemoFlowIntegrationTest` (runs under `./mvnw test`).
+
+The demo profile is **opt-in only**: `./mvnw test` and a normal
+`./mvnw spring-boot:run` (no profile) behave exactly as before.
 
 ---
 
@@ -455,9 +514,12 @@ The complete request/response contract is in [`docs/api.md`](docs/api.md). Summa
 - **No file/image upload or cloud storage.** Product images are URLs only.
 - **No email delivery or verification, no password reset/forgot-password flow.**
 - **Single delivery address per order** — checkout snapshots one owned address.
-- **No self-service role management** — the first admin must be promoted via SQL.
-- **No seed/demo data** — a fresh database is empty (categories/products/accounts
-  must be created manually).
+- **No self-service role management** — the first admin must be promoted via SQL
+  (in the default profile; the opt-in `demo` profile seeds an admin directly).
+- **No seed/demo data in the default profile** — a fresh database is empty
+  (categories/products/accounts must be created manually). An opt-in `demo`
+  profile seeds a deterministic fixture — see
+  [Demo data & final demonstration (CAP-40)](#demo-data--final-demonstration-cap-40).
 - **`spring.jpa.hibernate.ddl-auto=update`** in the default profile: Flyway owns the
   schema, but Hibernate is not set to `validate` locally.
 - **Page responses serialise Spring Data `PageImpl` directly** (Spring warns this is

@@ -625,6 +625,8 @@ coverage: `ReviewApiIntegrationTest`, `CustomerReviewServiceTest`,
 
 ### Customer Marketplace Activity Dashboard
 
+CAP-39 mobile, tablet and desktop evidence for the customer and admin dashboards, including the responsive/keyboard checks: [dashboard UI evidence](docs/ui-evidence/cap39.md).
+
 `/dashboard` (rendered by `templates/dashboard.html`) and `GET /api/dashboard`
 aggregate the authenticated customer's own recent orders, order status counts, cart
 summary, default address, review summary, and review opportunities. Strict owner

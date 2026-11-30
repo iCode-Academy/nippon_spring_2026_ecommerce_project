@@ -64,7 +64,7 @@
             </div>
 
             <p>
-                <a th:href="@{/admin/products}">Manage products</a>
+                <a class="dashboard-action-link" th:href="@{/admin/products}">Manage products</a>
             </p>
         </section>
 
@@ -80,7 +80,7 @@
             </div>
 
             <p>
-                <a th:href="@{/admin/orders}">Manage orders</a>
+                <a class="dashboard-action-link" th:href="@{/admin/orders}">Manage orders</a>
             </p>
         </section>
 
@@ -92,23 +92,26 @@
                 <p>No orders yet.</p>
             </div>
 
-            <div th:unless="${#lists.isEmpty(recentOrders)}"
-                 class="table-responsive">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Order ID</th>
-                            <th>Customer</th>
-                            <th>Status</th>
-                            <th>Total</th>
-                            <th>Date</th>
+             <div th:unless="${#lists.isEmpty(recentOrders)}"
+                  class="table-responsive" role="region" aria-labelledby="recent-orders-heading"
+                  tabindex="0">
+                 <table>
+                     <caption class="visually-hidden">Recent orders; scroll horizontally to see all columns</caption>
+                     <thead>
+                         <tr>
+                             <th scope="col">Order ID</th>
+                             <th scope="col">Customer</th>
+                             <th scope="col">Status</th>
+                             <th scope="col">Total</th>
+                             <th scope="col">Date</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr th:each="order : ${recentOrders}">
                             <td>
-                                <a th:href="@{/admin/orders/{id}(id=${order.id})}"
-                                   th:text="${'#' + order.id}">#1</a>
+                                 <a th:href="@{/admin/orders/{id}(id=${order.id})}"
+                                    th:text="${'#' + order.id}"
+                                    th:aria-label="|View order #${order.id}|">#1</a>
                             </td>
                             <td th:text="${order.user.firstName + ' ' + order.user.lastName}">
                                 Customer
@@ -134,16 +137,18 @@
                 <p>No reviews yet.</p>
             </div>
 
-            <div th:unless="${#lists.isEmpty(recentReviews)}"
-                 class="table-responsive">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Customer</th>
-                            <th>Product</th>
-                            <th>Rating</th>
-                            <th>Status</th>
-                            <th>Date</th>
+             <div th:unless="${#lists.isEmpty(recentReviews)}"
+                  class="table-responsive" role="region" aria-labelledby="recent-reviews-heading"
+                  tabindex="0">
+                 <table>
+                     <caption class="visually-hidden">Recent reviews; scroll horizontally to see all columns</caption>
+                     <thead>
+                         <tr>
+                             <th scope="col">Customer</th>
+                             <th scope="col">Product</th>
+                             <th scope="col">Rating</th>
+                             <th scope="col">Status</th>
+                             <th scope="col">Date</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -163,7 +168,7 @@
             </div>
 
             <p>
-                <a th:href="@{/admin/reviews}">Manage reviews</a>
+                <a class="dashboard-action-link" th:href="@{/admin/reviews}">Manage reviews</a>
             </p>
         </section>
 

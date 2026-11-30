@@ -175,6 +175,9 @@ class DashboardIntegrationTest {
                 .andExpect(content().string(containsString("Cart")))
                 .andExpect(content().string(containsString("Default address")))
                 .andExpect(content().string(containsString("Reviews")))
+                .andExpect(content().string(containsString("class=\"muted recent-order-date\"")))
+                .andExpect(content().string(containsString("<time")))
+                .andExpect(content().string(containsString("datetime=\"")))
                 .andExpect(content().string(containsString("Ulaanbaatar")))
                 .andExpect(content().string(containsString("Notebook")))
                 // The already-reviewed pen must not appear as an opportunity.
